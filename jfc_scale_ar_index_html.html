@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JFC-SCALE AR — Mode Marker AR Interaktif</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Import Map Three.js ES Modules -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --navy-dark: #0f2547;
+      --navy-mid: #1e3a8a;
+      --gold: #d4af37;
+      --gold-light: #f3d673;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    input, select, textarea { user-select: text; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; font-family: 'Inter', sans-serif;
+      background-color: #eef2f7; color: #0f2547;
+    }
+    #ar-video {
+      display: none;
+      position: fixed; inset: 0;
+      width: 100vw; height: 100vh;
+      object-fit: cover;
+      z-index: 0;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      z-index: 1; cursor: grab; touch-action: none;
+    }
+    #ar-hint {
+      display:none; position:fixed; left:50%; bottom:82px; transform:translateX(-50%);
+      z-index:12; max-width:min(92vw,440px); padding:9px 14px; border-radius:14px;
+      background:rgba(15,37,71,.88); color:#fff; border:1px solid #d4af37;
+      font-size:11px; text-align:center; line-height:1.45; pointer-events:none;
+    }
+    #canvas-container:active { cursor: grabbing; }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(15, 37, 71, 0.12);
+      box-shadow: 0 10px 30px rgba(15, 37, 71, 0.10);
+    }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(15, 37, 71, 0.25); border-radius: 99px; }
+    .mode-btn.active {
+      background: linear-gradient(135deg, #0f2547 0%, #1e3a8a 100%);
+      color: #ffffff; border-color: #d4af37;
+      box-shadow: 0 4px 12px rgba(15, 37, 71, 0.25);
+    }
+    .part-btn.active {
+      background-color: #0f2547; color: #ffffff;
+      border-left: 4px solid #d4af37;
+    }
+    .costume-btn.active, .scale-btn.active {
+      background-color: #d4af37; color: #0f2547;
+      font-weight: 700; border-color: #b59124;
+    }
+    .hub-tab.active {
+      background-color: #0f2547; color: #f3d673;
+      border-color: #d4af37;
+    }
+    #label-layer {
+      position: fixed; inset: 0; pointer-events: none;
+      z-index: 5; overflow: hidden;
+    }
+    .label-3d {
+      position: absolute; transform: translate(-50%, -50%);
+      background: rgba(15, 37, 71, 0.92); color: #ffffff;
+      border: 1.5px solid #d4af37; border-radius: 6px;
+      padding: 2px 7px; font-size: 10.5px; font-weight: 600;
+      white-space: nowrap; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+      transition: opacity 0.15s ease;
+    }
+    .label-3d.highlight {
+      background: #d4af37; color: #0f2547; border-color: #0f2547;
+      transform: translate(-50%, -50%) scale(1.08); z-index: 10;
+    }
+    .label-3d.vertex {
+      background: #facc15; color: #0f2547; border: 1.5px solid #0f2547;
+      border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 800;
+    }
+    .label-3d.similarity { background: rgba(30, 58, 138, 0.94); border-color: #facc15; }
+    .label-3d.title-badge {
+      background: #0f2547; color: #f3d673;
+      border: 1.5px solid #d4af37; font-size: 11px; padding: 3px 9px;
+      letter-spacing: 0.03em;
+    }
+    /* AR Scanner Reticle */
+    #ar-reticle {
+      display: none;
+      position: fixed; inset: 0;
+      z-index: 8; pointer-events: none;
+      align-items: center; justify-content: center;
+    }
+    .reticle-box {
+      width: min(72vw, 320px); height: min(72vw, 320px);
+      position: relative;
+      border: 1.5px dashed rgba(212, 175, 55, 0.65);
+      border-radius: 20px;
+      box-shadow: 0 0 0 9999px rgba(15, 37, 71, 0.18);
+      transition: all 0.25s ease;
+    }
+    .reticle-box.locked {
+      border-color: #10b981;
+      border-style: solid;
+      box-shadow: 0 0 28px rgba(16, 185, 129, 0.35), 0 0 0 9999px rgba(15, 37, 71, 0.06);
+    }
+    .reticle-corner {
+      position: absolute; width: 26px; height: 26px;
+      border: 4px solid #d4af37;
+    }
+    .reticle-box.locked .reticle-corner { border-color: #10b981; }
+    .rc-tl { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 14px; }
+    .rc-tr { top: -2px; right: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 14px; }
+    .rc-bl { bottom: -2px; left: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 14px; }
+    .rc-br { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 14px; }
+    .scan-line {
+      position: absolute; left: 8px; right: 8px; height: 2.5px;
+      background: linear-gradient(90deg, transparent, #f3d673, transparent);
+      box-shadow: 0 0 10px #d4af37;
+      animation: scanMove 2.2s ease-in-out infinite;
+    }
+    .reticle-box.locked .scan-line { display: none; }
+    @keyframes scanMove {
+      0%, 100% { top: 10%; opacity: 0.4; }
+      50% { top: 88%; opacity: 1; }
+    }
+    #hover-tooltip {
+      position: fixed; display: none; z-index: 30;
+      pointer-events: none;
+      background: rgba(15, 37, 71, 0.94); color: #fff;
+      border: 1px solid #d4af37; border-radius: 8px;
+      padding: 5px 10px; font-size: 11px; font-weight: 600;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+      transform: translate(14px, 14px);
+    }
+    #boot-error {
+      display: none; position: fixed; inset: 0; z-index: 60;
+      background: rgba(15, 37, 71, 0.92); color: #fff;
+      padding: 24px; align-items: center; justify-content: center;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #marker-print-area, #marker-print-area * { visibility: visible; }
+      #marker-print-area { position: fixed; inset: 0; background: white; padding: 24px; }
+    }
+    #custom-ar-container { position:fixed; inset:0; z-index:2; display:none; background:#000; }
+    #custom-ar-container video, #custom-ar-container canvas { width:100%!important; height:100%!important; object-fit:cover; }
+    #custom-ar-panel { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:35; width:min(92vw,440px); }
+  </style>
+</head>
+<body>
+
+  <!-- AR Camera Background -->
+  <video id="ar-video" autoplay playsinline muted></video>
+
+  <div id="custom-ar-container"></div>
+  <input id="custom-target-input" type="file" accept="image/*" hidden />
+  <div id="custom-ar-panel" class="hidden glass-panel rounded-2xl p-3 text-xs">
+    <div class="flex items-center justify-between gap-2"><strong class="text-[#0f2547]">Custom Image Tracking</strong><button id="custom-ar-stop" class="rounded-lg bg-red-600 text-white px-3 py-1.5 font-bold">Tutup Scan</button></div>
+    <p id="custom-ar-message" class="mt-1.5 text-slate-600">Arahkan kamera ke gambar desain kostum.</p>
+    <div class="mt-2 flex gap-2"><button id="custom-target-change" class="flex-1 rounded-lg bg-[#0f2547] text-white px-3 py-2 font-bold">Pilih Gambar Target</button><button id="custom-ar-restart" class="rounded-lg bg-[#d4af37] text-[#0f2547] px-3 py-2 font-bold">Scan Ulang</button></div>
+  </div>
+
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- AR Scanner Reticle Overlay -->
+  <div id="ar-reticle">
+    <div id="reticle-box" class="reticle-box">
+      <div class="reticle-corner rc-tl"></div>
+      <div class="reticle-corner rc-tr"></div>
+      <div class="reticle-corner rc-bl"></div>
+      <div class="reticle-corner rc-br"></div>
+      <div class="scan-line"></div>
+      <div id="reticle-status" class="absolute -bottom-9 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#0f2547]/90 text-[#f3d673] border border-[#d4af37] px-3 py-1 rounded-full text-[11px] font-bold shadow">
+        Ketuk layar untuk menempatkan model 3D
+      </div>
+    </div>
+  </div>
+
+  <div id="ar-hint">AR siap. Ketuk area kamera untuk menempatkan kostum, lalu geser untuk mengubah posisi. Cubit layar untuk mengubah ukuran.</div>
+
+  <!-- 3D Billboard Labels -->
+  <div id="label-layer"></div>
+
+  <!-- Hover Tooltip -->
+  <div id="hover-tooltip"></div>
+
+  <!-- Boot Error Fallback -->
+  <div id="boot-error">
+    <div class="max-w-md bg-white text-[#0f2547] rounded-2xl p-6 shadow-2xl border-2 border-[#d4af37]">
+      <h2 class="font-extrabold text-base mb-2">Gagal memuat modul 3D</h2>
+      <p id="boot-error-msg" class="text-xs text-slate-700 leading-relaxed mb-3"></p>
+      <p class="text-[11px] text-slate-500">Jalankan file melalui server lokal, misalnya: <code>python -m http.server 8080</code> lalu buka <code>http://localhost:8080/index.html</code>.</p>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex items-start sm:items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto border-l-4 border-l-[#d4af37] max-w-xl">
+      <div class="w-8 h-8 shrink-0 rounded-xl bg-[#0f2547] flex items-center justify-center shadow-inner">
+        <svg class="w-4 h-4 text-[#d4af37]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 12l9-4.5M12 12v9M12 12L3 7.5" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-xs sm:text-sm font-extrabold tracking-tight text-[#0f2547] leading-none">
+          JFC-SCALE <span class="text-[#d4af37] font-bold">AR</span>
+        </h1>
+        <p class="text-[9px] sm:text-[10px] text-slate-600 font-medium mt-0.5 leading-snug line-clamp-2">
+          Inovasi Pembelajaran Augmented Reality Berbasis Budaya Jember Fashion Carnaval — Kesebangunan &amp; Skala SMP
+        </p>
+      </div>
+    </div>
+
+    <!-- Action Pills -->
+    <div class="flex items-center gap-1.5 pointer-events-auto shrink-0 flex-wrap justify-end">
+      <button id="btn-open-hub" class="glass-panel hover:bg-[#0f2547] hover:text-[#f3d673] rounded-xl px-3 py-2 text-[11px] font-bold text-[#0f2547] flex items-center gap-1.5 transition border border-[#0f2547]/25">
+        <span>Pengetahuan &amp; Rumus</span>
+      </button>
+      <button id="btn-open-challenge" class="glass-panel hover:bg-[#d4af37] hover:text-[#0f2547] rounded-xl px-3 py-2 text-[11px] font-bold text-[#0f2547] flex items-center gap-1.5 transition border border-[#d4af37]/70">
+        <span>Tantangan</span>
+        <span id="header-score" class="bg-[#0f2547] text-[#f3d673] text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+      </button>
+      <button id="btn-toggle-ar" class="glass-panel hover:bg-[#0f2547] hover:text-white rounded-xl px-3 py-2 text-[11px] font-bold text-[#0f2547] flex items-center gap-1.5 transition border border-[#0f2547]/30">
+        <span>Mode AR</span>
+      </button>
+      <div class="flex lg:hidden gap-1">
+        <button id="toggle-left-btn" class="glass-panel rounded-xl px-2.5 py-2 text-[11px] font-bold text-[#0f2547]">Bagian</button>
+        <button id="toggle-right-btn" class="glass-panel rounded-xl px-2.5 py-2 text-[11px] font-bold text-[#0f2547]">Info</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Enhanced AR Controls Bar -->
+  <div id="ar-controls" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 text-[11px] border border-[#d4af37]">
+    <span id="ar-badge-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+    <span class="font-bold text-[#0f2547]" id="ar-status-text">AR Scanning</span>
+    <button id="btn-ar-lock" class="px-2.5 py-1 rounded-lg bg-[#0f2547] text-[#f3d673] font-bold hover:bg-[#1e3a8a] transition">Tempatkan Model</button>
+    <label class="flex items-center gap-1.5">
+      <span class="font-semibold">Ukuran:</span>
+      <input id="ar-scale-slider" type="range" min="0.25" max="1.4" step="0.05" value="0.75" class="w-20 accent-[#0f2547]" />
+    </label>
+    <button id="btn-ar-rotate" class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-[#0f2547] font-bold hover:bg-slate-200 transition">Putar: OFF</button>
+    <button id="btn-open-marker" class="px-2.5 py-1 rounded-lg bg-[#d4af37] text-[#0f2547] font-bold hover:bg-amber-400 transition">Cetak Marker</button>
+    <button id="btn-custom-image-ar" class="px-2.5 py-1 rounded-lg bg-violet-700 text-white font-bold hover:bg-violet-800 transition">Scan Desain Sendiri</button>
+    <button id="btn-exit-ar" class="px-2.5 py-1 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700 transition">Tutup AR</button>
+  </div>
+
+  <!-- Left Panel: Costume Selector & Parts -->
+  <aside id="left-panel" class="fixed top-20 left-2.5 bottom-20 w-56 glass-panel rounded-2xl z-20 flex flex-col overflow-hidden transition-transform duration-300 -translate-x-[120%] lg:translate-x-0">
+    <div class="p-2.5 border-b border-slate-200/80 bg-[#0f2547]/5">
+      <div class="text-[10px] font-bold uppercase tracking-wider text-[#0f2547] mb-1.5">Desain Kostum JFC</div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button data-costume="garuda" class="costume-btn active px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[10px] font-semibold transition leading-tight">
+          1. Sapphire<br/>Garuda
+        </button>
+        <button data-costume="peacock" class="costume-btn px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[10px] font-semibold transition leading-tight">
+          2. Crimson<br/>Peacock
+        </button>
+      </div>
+    </div>
+
+    <div class="px-3 py-2 border-b border-slate-200/80 flex items-center justify-between">
+      <h2 class="text-[10.5px] font-bold uppercase tracking-wider text-[#0f2547]">Bagian &amp; Geometri</h2>
+      <span class="text-[9px] font-semibold bg-[#d4af37]/25 text-[#0f2547] px-1.5 py-0.5 rounded-full">1u = 100cm</span>
+    </div>
+
+    <div class="p-2.5 space-y-1.5 overflow-y-auto flex-1">
+      <button data-part="total" class="part-btn active w-full text-left px-2.5 py-2 rounded-xl bg-white/75 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+        <div>
+          <div class="text-[11px] font-bold">Total Kostum JFC</div>
+          <div class="text-[9.5px] opacity-75">Utuh • 240 cm</div>
+        </div>
+        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#d4af37]/25 text-[#0f2547]">1:1</span>
+      </button>
+
+      <button data-part="wings" class="part-btn w-full text-left px-2.5 py-2 rounded-xl bg-white/75 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+        <div>
+          <div class="text-[11px] font-bold" id="part-wings-title">Sayap Besar</div>
+          <div class="text-[9.5px] opacity-75" id="part-wings-sub">Segitiga • 180 cm</div>
+        </div>
+        <span class="w-3.5 h-3.5 rounded-sm border-2 border-[#d4af37] rotate-45 inline-block"></span>
+      </button>
+
+      <button data-part="headpiece" class="part-btn w-full text-left px-2.5 py-2 rounded-xl bg-white/75 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+        <div>
+          <div class="text-[11px] font-bold" id="part-head-title">Hiasan Kepala</div>
+          <div class="text-[9.5px] opacity-75" id="part-head-sub">Lingkaran • Ø 60 cm</div>
+        </div>
+        <span class="w-3.5 h-3.5 rounded-full border-2 border-[#d4af37] inline-block"></span>
+      </button>
+
+      <button data-part="chest" class="part-btn w-full text-left px-2.5 py-2 rounded-xl bg-white/75 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+        <div>
+          <div class="text-[11px] font-bold" id="part-chest-title">Ornamen Dada</div>
+          <div class="text-[9.5px] opacity-75" id="part-chest-sub">Persegi Pjg • 40×35 cm</div>
+        </div>
+        <span class="w-3.5 h-2.5 border-2 border-[#d4af37] inline-block"></span>
+      </button>
+
+      <button data-part="skirt" class="part-btn w-full text-left px-2.5 py-2 rounded-xl bg-white/75 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between">
+        <div>
+          <div class="text-[11px] font-bold" id="part-skirt-title">Rok Poligon</div>
+          <div class="text-[9.5px] opacity-75" id="part-skirt-sub">Segi Enam • 90 cm</div>
+        </div>
+        <svg class="w-3.5 h-3.5 text-[#d4af37]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polygon points="12 2 21 7 21 17 12 22 3 17 3 7" />
+        </svg>
+      </button>
+
+      <div class="pt-2 mt-1 border-t border-slate-200">
+        <label class="flex items-center justify-between px-1 py-1 text-[10.5px] font-semibold text-slate-700 cursor-pointer">
+          <span>Tampilkan Dimensi</span>
+          <input type="checkbox" id="toggle-measurements" checked class="accent-[#0f2547] w-3.5 h-3.5" />
+        </label>
+        <label class="flex items-center justify-between px-1 py-1 text-[10.5px] font-semibold text-slate-700 cursor-pointer">
+          <span>Garis Bantu Kesebangunan</span>
+          <input type="checkbox" id="toggle-sim-guides" checked class="accent-[#0f2547] w-3.5 h-3.5" />
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Panel: Info, Pembahasan Geometri, Scale Calculator & Similarity -->
+  <aside id="right-panel" class="fixed top-20 right-2.5 bottom-20 w-68 sm:w-72 glass-panel rounded-2xl z-20 flex flex-col overflow-hidden transition-transform duration-300 translate-x-[120%] lg:translate-x-0">
+    <div class="px-3.5 py-2.5 border-b border-slate-200/80 flex items-center justify-between bg-[#0f2547] text-white">
+      <div>
+        <div class="text-[9.5px] uppercase tracking-wider text-[#f3d673] font-semibold" id="info-costume-name">Sapphire Garuda</div>
+        <h2 id="info-title" class="text-xs sm:text-sm font-bold leading-tight">Total Kostum JFC</h2>
+      </div>
+      <span id="info-badge" class="text-[9.5px] font-bold bg-[#d4af37] text-[#0f2547] px-2 py-0.5 rounded-full">NORMAL</span>
+    </div>
+
+    <div class="p-3 space-y-2.5 overflow-y-auto flex-1 text-[11px]">
+      <!-- Geometry Info -->
+      <div class="bg-white rounded-xl p-2.5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[9.5px] font-bold uppercase tracking-wider text-[#1e3a8a]">Informasi Geometri</span>
+          <span id="geo-shape-tag" class="text-[9.5px] font-bold px-2 py-0.5 rounded bg-blue-50 text-[#1e3a8a] border border-blue-200">Gabungan</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[10.5px] mb-1.5">
+          <div class="bg-slate-50 rounded-lg p-1.5">
+            <div class="text-slate-500 text-[9px]">Bangun Datar</div>
+            <div id="geo-name" class="font-bold text-[#0f2547]">Struktur Simetris</div>
+          </div>
+          <div class="bg-slate-50 rounded-lg p-1.5">
+            <div class="text-slate-500 text-[9px]">Sisi / Sudut</div>
+            <div id="geo-sides" class="font-bold text-[#0f2547]">Majemuk</div>
+          </div>
+        </div>
+        <p id="geo-desc" class="text-[10.5px] text-slate-600 leading-relaxed"></p>
+      </div>
+
+      <!-- Pembahasan SMP -->
+      <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-2.5 border border-blue-200 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[9.5px] font-bold uppercase tracking-wider text-[#0f2547]">Pembahasan Geometri SMP</span>
+          <span class="text-[9px] font-bold bg-[#0f2547] text-[#f3d673] px-1.5 py-0.5 rounded">Kelas IX</span>
+        </div>
+        <div id="smp-explanation" class="text-[10.5px] text-slate-700 leading-relaxed space-y-1"></div>
+      </div>
+
+      <!-- Integrasi JFC & Rumus Luas/Skala -->
+      <div class="bg-amber-50/70 rounded-xl p-2.5 border border-amber-200 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[9.5px] font-bold uppercase tracking-wider text-[#0f2547]">Integrasi JFC &amp; Rumus k²</span>
+          <button id="btn-panel-to-hub" class="text-[9px] font-bold text-[#1e3a8a] underline">Buka Hub</button>
+        </div>
+        <div id="jfc-integration-note" class="text-[10px] text-slate-700 leading-relaxed space-y-1"></div>
+      </div>
+
+      <!-- Real Measurement -->
+      <div class="bg-white rounded-xl p-2.5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span id="meas-label" class="text-slate-700 font-medium text-[10.5px]">Tinggi Total Kostum</span>
+          <span id="meas-value" class="text-sm font-extrabold text-[#0f2547]">240 cm</span>
+        </div>
+      </div>
+
+      <!-- Scale Calculator -->
+      <div class="bg-white rounded-xl p-2.5 border border-[#d4af37]/70 shadow-sm">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[9.5px] font-bold uppercase tracking-wider text-[#0f2547]">Pengaturan Skala</span>
+          <span class="text-[10px] font-bold text-[#b59124]" id="scale-factor-badge">k = 1/10</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1 mb-2">
+          <button data-scale="5" class="scale-btn py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-semibold hover:bg-slate-100 transition">1 : 5</button>
+          <button data-scale="10" class="scale-btn active py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-semibold hover:bg-slate-100 transition">1 : 10</button>
+          <button data-scale="20" class="scale-btn py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-semibold hover:bg-slate-100 transition">1 : 20</button>
+        </div>
+        <div class="flex items-center gap-1.5 mb-2">
+          <span class="text-[10px] font-semibold text-slate-600 whitespace-nowrap">Skala khusus 1 :</span>
+          <input id="custom-scale-input" type="number" min="2" max="100" value="10" class="w-16 px-2 py-1 text-[11px] border border-slate-300 rounded-lg focus:outline-none focus:border-[#0f2547]" />
+          <button id="btn-apply-custom-scale" class="flex-1 py-1 rounded-lg bg-[#0f2547] text-white text-[10px] font-bold hover:bg-[#1e3a8a] transition">Terapkan</button>
+        </div>
+        <div class="bg-amber-50/80 border border-amber-200 rounded-lg p-2 text-[10.5px] space-y-1">
+          <div id="scale-formula" class="font-mono text-[10px] text-slate-800 bg-white rounded px-1.5 py-1 border border-amber-200/70"></div>
+          <div class="pt-1 space-y-0.5" id="scale-table"></div>
+        </div>
+      </div>
+
+      <!-- Similarity Analysis -->
+      <div class="bg-white rounded-xl p-2.5 border border-slate-200 shadow-sm">
+        <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#1e3a8a] mb-1">Analisis Kesebangunan</div>
+        <div class="text-[10.5px] text-slate-700 space-y-1 leading-relaxed">
+          <div class="flex items-start gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-red-500 mt-1 shrink-0"></span>
+            <span><strong>Sisi Bersesuaian:</strong> Rasio tetap (<strong id="sim-ratio-text">1 : 10</strong>).</span>
+          </div>
+          <div class="flex items-start gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400 mt-1 shrink-0"></span>
+            <span><strong>Sudut Bersesuaian:</strong> Tetap <strong>sama besar</strong>.</span>
+          </div>
+          <div class="bg-blue-50 rounded-lg p-1.5 text-[10px] font-mono text-[#0f2547] border border-blue-200" id="sim-math-proof"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Printable Target Marker Modal -->
+  <div id="marker-modal" class="hidden fixed inset-0 z-50 bg-[#0f2547]/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border-2 border-[#d4af37] overflow-hidden">
+      <div class="bg-[#0f2547] text-white px-5 py-3 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-[#f3d673] font-semibold">Lembar Target Scan AR</div>
+          <h3 class="text-sm font-extrabold">Target Marker — <span id="marker-costume-name">Sapphire Garuda</span></h3>
+        </div>
+        <button id="btn-close-marker" class="text-white/80 hover:text-white text-xl font-bold leading-none">&times;</button>
+      </div>
+      <div id="marker-print-area" class="p-5 bg-white">
+        <div class="border-4 border-[#0f2547] rounded-xl p-4 relative text-center space-y-2">
+          <div class="flex items-center justify-between text-[10px] font-extrabold text-[#0f2547] border-b border-slate-300 pb-1.5">
+            <span>JFC-SCALE AR • TARGET MARKER</span>
+            <span id="marker-scale-label">SKALA 1 : 10</span>
+          </div>
+          <div class="py-6 flex flex-col items-center justify-center border-2 border-dashed border-[#d4af37] rounded-lg bg-slate-50">
+            <svg class="w-28 h-28 text-[#0f2547]" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polygon points="60,8 106,36 90,94 30,94 14,36" stroke="#d4af37" stroke-width="3" fill="#0f2547" fill-opacity="0.06"/>
+              <circle cx="60" cy="30" r="14" stroke="#1e3a8a"/>
+              <line x1="60" y1="8" x2="60" y2="112" stroke-dasharray="4 3" stroke="#dc2626"/>
+              <polygon points="60,44 98,66 60,72 22,66" fill="#0f2547" fill-opacity="0.2" stroke="#0f2547"/>
+              <rect x="48" y="44" width="24" height="34" fill="#d4af37" fill-opacity="0.35" stroke="#0f2547"/>
+            </svg>
+            <div class="mt-2 font-extrabold text-sm text-[#0f2547]" id="marker-title-inner">SAPPHIRE GARUDA</div>
+            <div class="text-[11px] font-semibold text-slate-600">Tinggi Asli: 240 cm • Sayap: 180 cm • ∠38°</div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-[10px] font-mono font-bold text-[#0f2547] pt-1">
+            <div class="border border-slate-300 rounded p-1">t' = <span id="marker-h">24</span> cm</div>
+            <div class="border border-slate-300 rounded p-1">Sayap' = <span id="marker-w">18</span> cm</div>
+            <div class="border border-slate-300 rounded p-1">Sudut = Tetap</div>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 pb-4 flex justify-end gap-2">
+        <button id="btn-print-marker" class="px-4 py-2 rounded-xl bg-[#0f2547] text-[#f3d673] text-xs font-bold hover:bg-[#1e3a8a] transition">Cetak Lembar Ini</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Knowledge, Formulas & Integrated Latsol Hub Modal -->
+  <div id="hub-modal" class="hidden fixed inset-0 z-50 bg-[#0f2547]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] shadow-2xl border-2 border-[#d4af37] flex flex-col overflow-hidden">
+      <div class="bg-[#0f2547] text-white px-5 py-3.5 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-[#f3d673] font-semibold">Integrasi Budaya &amp; Matematika SMP</div>
+          <h3 class="text-sm sm:text-base font-extrabold">Pusat Pengetahuan JFC, Rumus Kesebangunan &amp; Latsol</h3>
+        </div>
+        <button id="btn-close-hub" class="text-white/80 hover:text-white text-xl font-bold leading-none px-1">&times;</button>
+      </div>
+
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-1.5 text-xs">
+        <button data-hub-tab="knowledge" class="hub-tab active px-3 py-1.5 rounded-xl border border-slate-300 font-bold transition">1. Pengetahuan JFC &amp; Kesebangunan</button>
+        <button data-hub-tab="formulas" class="hub-tab px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold transition">2. Bank Rumus Integrasi</button>
+        <button data-hub-tab="latsol" class="hub-tab px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold transition">3. Latsol Terintegrasi (6 Soal)</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1 text-xs text-slate-700 space-y-4">
+        <section id="hub-tab-knowledge" class="space-y-3">
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="rounded-xl border border-slate-200 p-3.5 bg-slate-50/70">
+              <div class="text-[10px] font-bold uppercase text-[#1e3a8a] mb-1">Konteks Budaya JFC</div>
+              <h4 class="font-extrabold text-[#0f2547] text-sm mb-1.5">Proporsi Defilé &amp; Ergonomi Runway</h4>
+              <p class="leading-relaxed">Jember Fashion Carnaval (JFC) menuntut kostum setinggi <strong>240 cm</strong> dengan bentangan sayap hingga <strong>180 cm</strong> agar tetap terbaca dari jarak jauh di <em>catwalk</em>. Simetri kiri-kanan menjaga pusat massa tetap di atas titik tumpu kaki performer.</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 p-3.5 bg-slate-50/70">
+              <div class="text-[10px] font-bold uppercase text-[#b59124] mb-1">Prinsip Kesebangunan</div>
+              <h4 class="font-extrabold text-[#0f2547] text-sm mb-1.5">Dua Syarat Mutlak Dua Bangun Sebangun</h4>
+              <ul class="list-disc pl-4 space-y-1 leading-relaxed">
+                <li><strong>Sudut bersesuaian sama besar</strong> (contoh: sudut puncak sayap &amp; sudut dalam segi-n tidak berubah saat dibuat maket).</li>
+                <li><strong>Panjang sisi bersesuaian sebanding</strong> dengan faktor skala <strong>k</strong> yang konstan.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5">
+            <h4 class="font-extrabold text-[#0f2547] mb-2">Perbandingan Dua Kostum pada Prototype</h4>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr class="border-b border-blue-200 text-[#0f2547]">
+                    <th class="py-1.5 pr-2">Elemen</th>
+                    <th class="py-1.5 pr-2">Sapphire Garuda</th>
+                    <th class="py-1.5 pr-2">Crimson Peacock</th>
+                    <th class="py-1.5">Catatan Kesebangunan</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-blue-100">
+                  <tr>
+                    <td class="py-1.5 pr-2 font-semibold">Sayap / Kipas</td>
+                    <td class="py-1.5 pr-2">Segitiga sama kaki (180 cm)</td>
+                    <td class="py-1.5 pr-2">Setengah lingkaran (180 cm)</td>
+                    <td class="py-1.5">Dua setengah lingkaran sebangun bila rasio jari-jari sama</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1.5 pr-2 font-semibold">Mahkota</td>
+                    <td class="py-1.5 pr-2">Lingkaran halo (Ø 60 cm)</td>
+                    <td class="py-1.5 pr-2">Belah ketupat teratai (60 cm)</td>
+                    <td class="py-1.5">Semua lingkaran selalu sebangun; belah ketupat perlu sudut sama</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1.5 pr-2 font-semibold">Ornamen Dada</td>
+                    <td class="py-1.5 pr-2">Persegi panjang (40×35 cm)</td>
+                    <td class="py-1.5 pr-2">Trapesium sama kaki (40×35 cm)</td>
+                    <td class="py-1.5">Rasio alas, atas, dan tinggi harus seragam</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1.5 pr-2 font-semibold">Rok</td>
+                    <td class="py-1.5 pr-2">Segi enam (120°, 90 cm)</td>
+                    <td class="py-1.5 pr-2">Oktagon (135°, 90 cm)</td>
+                    <td class="py-1.5">Sudut dalam poligon beraturan: ((n−2)×180°)/n</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="hub-tab-formulas" class="hidden space-y-3">
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="rounded-xl border border-slate-200 p-3.5 bg-white shadow-sm">
+              <div class="text-[10px] font-bold uppercase text-[#1e3a8a]">Skala &amp; Perbandingan Linear</div>
+              <div class="font-mono text-[11px] bg-slate-50 p-2.5 rounded-lg border border-slate-200 mt-1.5 space-y-1 text-[#0f2547]">
+                <div>k = ukuran_model / ukuran_asli</div>
+                <div>l' = k × l  (untuk skala 1:s, k = 1/s)</div>
+                <div>a₁/a₂ = b₁/b₂ = t₁/t₂ = k</div>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-1.5">Dipakai untuk menghitung tinggi manekin, bentang sayap maket, dan jarak antar-elemen.</p>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 p-3.5 bg-white shadow-sm">
+              <div class="text-[10px] font-bold uppercase text-[#b59124]">Luas Kain &amp; Material (Efek k²)</div>
+              <div class="font-mono text-[11px] bg-amber-50 p-2.5 rounded-lg border border-amber-200 mt-1.5 space-y-1 text-[#0f2547]">
+                <div>L' = k² × L</div>
+                <div>L_segitiga = ½ × a × t</div>
+                <div>L_lingkaran = π × r²</div>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-1.5">Jika skala 1:10 (k = 0,1), luas kain miniatur menjadi <strong>1/100</strong> luas asli—bukan 1/10.</p>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 p-3.5 bg-white shadow-sm">
+              <div class="text-[10px] font-bold uppercase text-emerald-700">Volume &amp; Rangka (Efek k³)</div>
+              <div class="font-mono text-[11px] bg-emerald-50 p-2.5 rounded-lg border border-emerald-200 mt-1.5 space-y-1 text-[#0f2547]">
+                <div>V' = k³ × V</div>
+                <div>Estimasi berat ≈ ρ × V'</div>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-1.5">Membantu desainer JFC memperkirakan pengurangan massa saat membuat prototipe 3D padat.</p>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 p-3.5 bg-white shadow-sm">
+              <div class="text-[10px] font-bold uppercase text-indigo-700">Sudut Poligon &amp; Kesebangunan</div>
+              <div class="font-mono text-[11px] bg-indigo-50 p-2.5 rounded-lg border border-indigo-200 mt-1.5 space-y-1 text-[#0f2547]">
+                <div>∠dalam = ((n − 2) × 180°) / n</div>
+                <div>∠A' = ∠A, ∠B' = ∠B, ∠C' = ∠C</div>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-1.5">Menjamin mahkota dan rok poligon tetap presisi saat diubah ukurannya.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="hub-tab-latsol" class="hidden space-y-3">
+          <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2">
+            <span class="font-bold text-[#0f2547]">Latihan Soal Terintegrasi (JFC × Kesebangunan)</span>
+            <span class="text-[11px] font-bold text-[#1e3a8a]">Skor Latsol: <span id="latsol-score">0</span> / 60</span>
+          </div>
+          <div id="latsol-list" class="space-y-3"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Math Challenge Modal -->
+  <div id="challenge-modal" class="hidden fixed inset-0 z-40 bg-[#0f2547]/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border-2 border-[#d4af37] overflow-hidden">
+      <div class="bg-[#0f2547] text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-[#f3d673] font-semibold">Latihan Interaktif</div>
+          <h3 class="text-sm font-extrabold">Math Challenge — <span id="challenge-costume-label">Sapphire Garuda</span></h3>
+        </div>
+        <button id="btn-close-challenge" class="text-white/80 hover:text-white text-lg font-bold leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-[#1e3a8a]" id="challenge-index">Soal 1 / 5</span>
+          <span class="bg-amber-100 text-[#0f2547] font-bold px-2.5 py-0.5 rounded-full">Skor: <span id="challenge-score">0</span></span>
+        </div>
+        <p id="challenge-question" class="text-[12.5px] font-semibold text-[#0f2547] leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200"></p>
+        <div class="flex items-center justify-between">
+          <button id="btn-toggle-hint" type="button" class="text-[11px] font-bold text-[#1e3a8a] underline">Lihat Petunjuk Rumus</button>
+          <span id="challenge-tag" class="text-[10px] font-semibold bg-blue-50 text-[#1e3a8a] px-2 py-0.5 rounded-full border border-blue-200">Skala Linear</span>
+        </div>
+        <div id="challenge-hint" class="hidden text-[11px] bg-amber-50 border border-amber-200 text-slate-700 rounded-lg p-2"></div>
+        <div class="flex items-center gap-2">
+          <input id="challenge-input" type="number" step="any" placeholder="Ketik angka jawaban..." class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-[#0f2547]" />
+          <span id="challenge-unit" class="text-xs font-bold text-slate-600">cm</span>
+        </div>
+        <div class="flex gap-2">
+          <button id="btn-check-answer" class="flex-1 py-2 rounded-xl bg-[#0f2547] text-white font-bold hover:bg-[#1e3a8a] transition">Periksa Jawaban</button>
+          <button id="btn-next-question" class="px-4 py-2 rounded-xl bg-[#d4af37] text-[#0f2547] font-bold hover:bg-amber-400 transition">Soal Berikutnya</button>
+        </div>
+        <div id="challenge-feedback" class="hidden rounded-xl p-3 text-[11px] leading-relaxed"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Floating Dock -->
+  <nav class="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[96vw]">
+    <div class="glass-panel rounded-2xl p-1.5 flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1.5">
+      <div class="flex items-center gap-1">
+        <button data-mode="normal" class="mode-btn active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-transparent text-[#0f2547] hover:bg-slate-200/70 transition whitespace-nowrap">Normal</button>
+        <button data-mode="geometry" class="mode-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-transparent text-[#0f2547] hover:bg-slate-200/70 transition whitespace-nowrap">Geometry</button>
+        <button data-mode="measurement" class="mode-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-transparent text-[#0f2547] hover:bg-slate-200/70 transition whitespace-nowrap">Measurement</button>
+        <button data-mode="scale" class="mode-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-transparent text-[#0f2547] hover:bg-slate-200/70 transition whitespace-nowrap">Scale</button>
+        <button data-mode="similarity" class="mode-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-transparent text-[#0f2547] hover:bg-slate-200/70 transition whitespace-nowrap">Similarity</button>
+      </div>
+      <div class="hidden sm:block h-5 w-px bg-slate-300 mx-0.5"></div>
+      <div class="flex items-center gap-1">
+        <button id="btn-zoom-in" title="Zoom In" class="p-1.5 rounded-xl bg-white/80 hover:bg-[#0f2547] hover:text-white border border-slate-200 text-[#0f2547] transition">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 8v6m-3-3h6m6 0a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+        </button>
+        <button id="btn-zoom-out" title="Zoom Out" class="p-1.5 rounded-xl bg-white/80 hover:bg-[#0f2547] hover:text-white border border-slate-200 text-[#0f2547] transition">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M8 11h6m6 0a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+        </button>
+        <button id="btn-reset-view" title="Reset View" class="px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-[#d4af37] hover:text-[#0f2547] border border-slate-200 text-[#0f2547] text-[10.5px] font-bold transition">
+          Reset
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main 3D Script -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const COSTUME_DATA = {
+      garuda: {
+        label: 'Sapphire Garuda',
+        integrationNote: 'Rangka sayap segitiga ber-bevel membagi beban defilé ke bahu. Jika skala 1:s, luas kain menjadi 1/s².',
+        parts: {
+          total: {
+            name: 'Total Kostum JFC', shapeTag: 'Gabungan', geoName: 'Struktur Simetris', sides: 'Majemuk',
+            desc: 'Kostum Royal Sapphire Garuda ukuran asli (240 cm) memadukan sayap segitiga berlapis, mahkota halo lingkaran, bustier persegi panjang, dan rok segi enam.',
+            measLabel: 'Tinggi Total Kostum', realCm: 240, unitText: '240 cm',
+            smp: `<p><strong>Syarat Kesebangunan:</strong></p><ul class="list-disc pl-4 space-y-0.5"><li>Sudut bersesuaian <strong>sama besar</strong>.</li><li>Rasio sisi bersesuaian <strong>konstan</strong>.</li></ul>`
+          },
+          wings: {
+            name: 'Sayap Besar Garuda', shapeTag: 'Segitiga', geoName: 'Segitiga Sama Kaki', sides: '3 Sisi • 180°',
+            desc: 'Rangka dan sirip segitiga ber-bevel dengan tulang emas. Sudut puncak ≈ 38° dan sudut alas ≈ 71° tetap sama saat diskalakan.',
+            measLabel: 'Lebar Total Sayap', realCm: 180, unitText: '180 cm',
+            smp: `<p><code>L = ½ × a × t</code>. Jumlah sudut dalam segitiga selalu <strong>180°</strong>. Pengecilan skala tidak mengubah besar sudut.</p>`
+          },
+          headpiece: {
+            name: 'Hiasan Kepala (Mahkota)', shapeTag: 'Lingkaran', geoName: 'Lingkaran Halo', sides: '1 Lengkung (360°)',
+            desc: 'Cincin halo Ø 60 cm (r = 30 cm) dengan sinar sunburst dan permata puncak tepat di 240 cm.',
+            measLabel: 'Diameter Hiasan Kepala', realCm: 60, unitText: '60 cm',
+            smp: `<p><code>K = π × d ≈ 188,4 cm</code><br/><code>L = π × r² ≈ 2.826 cm²</code><br/>Semua lingkaran pasti <strong>sebangun</strong>.</p>`
+          },
+          chest: {
+            name: 'Ornamen Dada (Bustier)', shapeTag: 'Persegi Panjang', geoName: 'Persegi Panjang', sides: '4 Sisi • 90°',
+            desc: 'Pelindung dada persegi panjang (40 × 35 cm) dengan permata safir dan epaulette rumbai bahu.',
+            measLabel: 'Lebar Ornamen Dada', realCm: 40, unitText: '40 cm × 35 cm',
+            smp: `<p><code>L = p × l = 1.400 cm²</code>. Pada skala <code>1 : 10</code>, luas miniatur menjadi <code>1/100</code> luas asli (14 cm²).</p>`
+          },
+          skirt: {
+            name: 'Rok & Ekor Poligon', shapeTag: 'Poligon', geoName: 'Segi Enam Beraturan', sides: '6 Sisi • 120°',
+            desc: 'Panel segi enam berlapis dengan lis emas dan kipas belakang.',
+            measLabel: 'Lebar Bentangan Rok', realCm: 90, unitText: '90 cm',
+            smp: `<p>Sudut dalam segi-n: <code>(6 − 2) × 180° / 6 = 120°</code>.</p>`
+          }
+        },
+        challenges: [
+          { tag: 'Skala Linear', q: 'Lebar sayap asli kostum Sapphire Garuda adalah 180 cm. Jika dibuat miniatur skala 1:10, berapakah lebar sayap miniatur?', hint: 'l′ = l ÷ s → 180 ÷ 10.', answer: 18, unit: 'cm', explain: 'Lebar miniatur = 180 cm ÷ 10 = 18 cm.' },
+          { tag: 'Menentukan Skala', q: 'Tinggi kostum asli Sapphire Garuda adalah 240 cm dan tinggi miniaturnya 24 cm. Skala yang digunakan adalah 1 : … ?', hint: 's = tinggi asli ÷ tinggi miniatur.', answer: 10, unit: '', explain: 'Faktor skala = 240 ÷ 24 = 10 (1 : 10).' },
+          { tag: 'Rasio Sisi', q: 'Sebuah ornamen segitiga pada sayap memiliki panjang sisi 30 cm. Berapa panjang sisi miniaturnya pada skala 1:5?', hint: 'l′ = 30 ÷ 5.', answer: 6, unit: 'cm', explain: 'Panjang sisi miniatur = 30 ÷ 5 = 6 cm.' },
+          { tag: 'Luas Kain (k²)', q: 'Ornamen dada Sapphire Garuda seluas 1.400 cm². Jika dibuat maket sebangun skala 1:10 (k = 1/10), berapa luasnya (cm²)?', hint: 'L′ = k² × L = (1/100) × 1.400.', answer: 14, unit: 'cm²', explain: 'L′ = (1/10)² × 1.400 = 14 cm².' },
+          { tag: 'Sudut Poligon', q: 'Rok segi enam beraturan pada Sapphire Garuda memiliki besar sudut dalam berapa derajat?', hint: '((n − 2) × 180°) ÷ n dengan n = 6.', answer: 120, unit: '°', explain: 'Sudut dalam segi-6 = (4 × 180°) ÷ 6 = 120°.' }
+        ]
+      },
+      peacock: {
+        label: 'Crimson Peacock',
+        integrationNote: 'Kipas merak setengah lingkaran menjaga keseimbangan visual panggung; sudut pusatnya tetap 180° di segala skala.',
+        parts: {
+          total: {
+            name: 'Total Kostum Peacock', shapeTag: 'Gabungan', geoName: 'Simetri Radial', sides: 'Majemuk',
+            desc: 'Kostum Crimson Peacock & Lotus (240 cm) dengan kipas merak setengah lingkaran, mahkota teratai, korset trapesium, dan rok oktagon.',
+            measLabel: 'Tinggi Total Kostum', realCm: 240, unitText: '240 cm',
+            smp: `<p>Bandingkan tinggi 240 cm pada skala <code>1:5</code>, <code>1:10</code>, dan <code>1:20</code> untuk memahami perbandingan senilai.</p>`
+          },
+          wings: {
+            name: 'Kipas Ekor Merak', shapeTag: '½ Lingkaran', geoName: 'Setengah Lingkaran', sides: '1 Lengkung + 1 Diameter',
+            desc: 'Kipas merak berjari-jari 90 cm (bentangan 180 cm) dengan rusuk emas dan permata zamrud.',
+            measLabel: 'Lebar Bentangan Kipas', realCm: 180, unitText: '180 cm',
+            smp: `<p><code>L = ½ × π × r²</code>. Busur alas membentuk sudut lurus <strong>180°</strong>.</p>`
+          },
+          headpiece: {
+            name: 'Mahkota Teratai', shapeTag: 'Belah Ketupat', geoName: 'Belah Ketupat', sides: '4 Sisi Sama',
+            desc: 'Susunan kelopak teratai meruncing menyerupai belah ketupat dengan lebar 60 cm.',
+            measLabel: 'Lebar Mahkota Teratai', realCm: 60, unitText: '60 cm',
+            smp: `<p><code>L = ½ × d₁ × d₂</code>. Kedua diagonal berpotongan tegak lurus (<strong>90°</strong>).</p>`
+          },
+          chest: {
+            name: 'Korset Emas Trapesium', shapeTag: 'Trapesium', geoName: 'Trapesium Sama Kaki', sides: '4 Sisi • 1 Pasang Sejajar',
+            desc: 'Korset trapesium ber-bevel dengan bingkai emas dan permata zamrud.',
+            measLabel: 'Lebar Atas Korset', realCm: 40, unitText: '40 cm × 35 cm',
+            smp: `<p><code>L = ½ × (a + b) × t</code>. Dua trapesium sebangun jika rasio sisi sejajar dan tingginya sama.</p>`
+          },
+          skirt: {
+            name: 'Rok Kerucut Bertingkat', shapeTag: 'Oktagon', geoName: 'Segi Delapan', sides: '8 Sisi • 135°',
+            desc: 'Dua tingkat rok poligon oktagon merah-emas dengan diameter bawah 90 cm.',
+            measLabel: 'Diameter Bawah Rok', realCm: 90, unitText: '90 cm',
+            smp: `<p>Sudut dalam oktagon: <code>(8 − 2) × 180° / 8 = 135°</code>.</p>`
+          }
+        },
+        challenges: [
+          { tag: 'Skala Linear', q: 'Bentangan kipas merak Crimson Peacock adalah 180 cm. Jika dibuat miniatur skala 1:20, berapakah bentangan miniaturnya?', hint: 'l′ = 180 ÷ 20.', answer: 9, unit: 'cm', explain: 'Bentangan miniatur = 180 cm ÷ 20 = 9 cm.' },
+          { tag: 'Menentukan Skala', q: 'Diameter bawah rok oktagon adalah 90 cm. Jika pada maket ukurannya 9 cm, skala yang digunakan adalah 1 : … ?', hint: 's = 90 ÷ 9.', answer: 10, unit: '', explain: 'Faktor skala = 90 ÷ 9 = 10 (1 : 10).' },
+          { tag: 'Rasio Sisi', q: 'Lebar mahkota teratai asli 60 cm. Berapakah lebarnya jika dibuat miniatur dengan skala 1:5?', hint: 'l′ = 60 ÷ 5.', answer: 12, unit: 'cm', explain: 'Lebar miniatur = 60 cm ÷ 5 = 12 cm.' },
+          { tag: 'Sudut Poligon', q: 'Rok oktagon beraturan pada Crimson Peacock memiliki besar sudut dalam berapa derajat?', hint: '((8 − 2) × 180°) ÷ 8.', answer: 135, unit: '°', explain: 'Sudut dalam oktagon = (6 × 180°) ÷ 8 = 135°.' },
+          { tag: 'Luas Kain (k²)', q: 'Sebuah panel kipas merak memiliki luas 800 cm². Jika skala maket 1:5 (k = 1/5), berapa luas panel maket (cm²)?', hint: 'L′ = (1/25) × 800.', answer: 32, unit: 'cm²', explain: 'L′ = 800 ÷ 25 = 32 cm².' }
+        ]
+      }
+    };
+
+    const INTEGRATED_LATSOL = [
+      { id: 'L1', topic: 'JFC + Perbandingan Senilai', q: 'Pada defilé JFC, tinggi kostum 240 cm dan tinggi patung maskot di gerbang kota 480 cm. Jika lebar sayap kostum 180 cm dan keduanya sebangun, berapa lebar sayap maskot (cm)?', answer: 360, unit: 'cm', hint: 'k = 480 / 240 = 2 → 180 × 2.', explain: 'Faktor perbesaran k = 2, lebar sayap maskot = 180 × 2 = 360 cm.' },
+      { id: 'L2', topic: 'JFC + Efek Luas (k²)', q: 'Biaya kain beludru sebanding dengan luasnya. Pada skala 1:10, berapa kali lipat perbandingan luas kain asli dibandingkan maket?', answer: 100, unit: 'kali', hint: 'L_asli / L_maket = s² = 10².', explain: 'Skala 1:10 berarti rasio luas L_asli : L_maket = 10² = 100 kali.' },
+      { id: 'L3', topic: 'JFC + Invarian Sudut', q: 'Sudut puncak sayap Garuda pada kostum asli 38°. Setelah diperkecil menjadi miniatur skala 1:20, berapa besar sudut puncak pada miniatur (°)?', answer: 38, unit: '°', hint: 'Kesebangunan mempertahankan besar sudut.', explain: 'Sudut bersesuaian tetap sama (38°).' },
+      { id: 'L4', topic: 'JFC + Segitiga Sebangun', q: 'Sebuah sayap segitiga memiliki alas 180 cm dan tinggi 120 cm. Pada maket sebangun dengan alas 45 cm, berapa tinggi sayap maket (cm)?', answer: 30, unit: 'cm', hint: 't′/120 = 45/180 = 1/4.', explain: 'Rasio 45/180 = 1/4, sehingga t′ = 120 × 1/4 = 30 cm.' },
+      { id: 'L5', topic: 'JFC + Poligon Beraturan', q: 'Selisih besar satu sudut dalam rok oktagon (135°) dan rok segi enam (120°) adalah … °?', answer: 15, unit: '°', hint: '135 − 120.', explain: '135° − 120° = 15°.' },
+      { id: 'L6', topic: 'JFC + Skala Balik', q: 'Diameter mahkota halo asli 60 cm. Jika model pameran dibuat 15 cm, berapa penyebut skala 1 : n?', answer: 4, unit: '', hint: 'n = 60 ÷ 15.', explain: 'n = 60 ÷ 15 = 4 (skala 1 : 4).' }
+    ];
+
+    let currentCostume = 'garuda';
+    let currentMode = 'normal';
+    let selectedPart = 'total';
+    let currentScale = 10;
+    let targetMiniScale = 0.1;
+    let actualMiniScale = 0.1;
+    let showMeasurements = true;
+    let showSimGuides = true;
+    let isARActive = false;
+    let isARLocked = false;
+    let arAutoRotate = false;
+    let arStream = null;
+    let arPlaced = false;
+    let arPointer = null;
+    let challengeIdx = 0;
+    let challengeScore = 0;
+    let latsolScore = 0;
+    const latsolSolved = new Set();
+
+    function createFabricTexture(baseHex, accentHex) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = accentHex;
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = 2;
+      for (let y = -32; y < 288; y += 32) {
+        for (let x = -32; x < 288; x += 32) {
+          ctx.beginPath();
+          ctx.moveTo(x, y - 14); ctx.lineTo(x + 14, y);
+          ctx.lineTo(x, y + 14); ctx.lineTo(x - 14, y);
+          ctx.closePath(); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 0.08;
+      for (let i = 0; i < 600; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#000000';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    const container = document.getElementById('canvas-container');
+    const labelLayer = document.getElementById('label-layer');
+    const tooltip = document.getElementById('hover-tooltip');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xeef2f7);
+    scene.fog = new THREE.Fog(0xeef2f7, 9, 24);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 100);
+    const defaultCamPos = new THREE.Vector3(0, 1.52, 4.35);
+    const defaultTarget = new THREE.Vector3(0, 1.15, 0);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(defaultTarget);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 0.7;
+    controls.maxDistance = 12;
+    controls.maxPolarAngle = Math.PI / 2 - 0.01;
+    controls.update();
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.15));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.85);
+    dirLight.position.set(4, 7, 5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    scene.add(dirLight);
+    const rimLight = new THREE.DirectionalLight(0xd4af37, 0.95);
+    rimLight.position.set(-4, 4, -4);
+    scene.add(rimLight);
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    fillLight.position.set(-3, 2, 3);
+    scene.add(fillLight);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(30, 30),
+      new THREE.MeshStandardMaterial({ color: 0xe6ecf4, roughness: 0.85, metalness: 0.04 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const grid = new THREE.GridHelper(16, 32, 0x94a3b8, 0xcbd5e1);
+    grid.position.y = 0.001;
+    scene.add(grid);
+
+    function createMaterials(theme) {
+      const isPeacock = theme === 'peacock';
+      const primaryTex = createFabricTexture(isPeacock ? '#7f1d1d' : '#0f2547', '#d4af37');
+      const secondaryTex = createFabricTexture(isPeacock ? '#be123c' : '#1e3a8a', '#f3d673');
+      return {
+        skin: new THREE.MeshStandardMaterial({ color: 0xdba982, roughness: 0.56, metalness: 0.04 }),
+        hair: new THREE.MeshStandardMaterial({ color: 0x181820, roughness: 0.72, metalness: 0.08 }),
+        primary: new THREE.MeshStandardMaterial({ map: primaryTex, roughness: 0.68, metalness: 0.2, side: THREE.DoubleSide }),
+        secondary: new THREE.MeshStandardMaterial({ map: secondaryTex, roughness: 0.36, metalness: 0.42, side: THREE.DoubleSide }),
+        gold: new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.22, metalness: 0.92, side: THREE.DoubleSide }),
+        gem: new THREE.MeshStandardMaterial({
+          color: isPeacock ? 0x10b981 : 0x0284c7,
+          emissive: isPeacock ? 0x047857 : 0x0369a1,
+          emissiveIntensity: 0.4, roughness: 0.08, metalness: 0.85
+        }),
+        boot: new THREE.MeshStandardMaterial({ color: isPeacock ? 0x450a0a : 0x0a172e, roughness: 0.28, metalness: 0.35 }),
+        silver: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.9 })
+      };
+    }
+
+    function buildHumanBody(body, mats, tagMesh) {
+      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.04, 32), mats.primary);
+      baseRing.position.y = 0.02; baseRing.receiveShadow = true; body.add(baseRing);
+      const baseTrim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.012, 12, 48), mats.gold);
+      baseTrim.rotation.x = Math.PI / 2; baseTrim.position.y = 0.04; body.add(baseTrim);
+      [-0.10, 0.10].forEach(x => {
+        const bootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.07, 0.22), mats.boot);
+        bootFoot.position.set(x, 0.075, 0.04); body.add(tagMesh(bootFoot, 'total'));
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.02, 0.23), mats.gold);
+        sole.position.set(x, 0.045, 0.04); body.add(sole);
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.42, 16), mats.boot);
+        calf.position.set(x, 0.30, 0); body.add(tagMesh(calf, 'total'));
+        const bootCuff = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.008, 8, 24), mats.gold);
+        bootCuff.rotation.x = Math.PI / 2; bootCuff.position.set(x, 0.50, 0); body.add(bootCuff);
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.064, 0.44, 16), mats.primary);
+        thigh.position.set(x, 0.72, 0); body.add(tagMesh(thigh, 'total'));
+      });
+      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.18, 20), mats.primary);
+      pelvis.position.set(0, 0.99, 0); body.add(tagMesh(pelvis, 'total'));
+      const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.12, 0.22, 20), mats.primary);
+      waist.position.set(0, 1.18, 0); body.add(tagMesh(waist, 'total'));
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.13, 0.28, 20), mats.primary);
+      torso.position.set(0, 1.41, 0); body.add(tagMesh(torso, 'total'));
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.12, 16), mats.skin);
+      neck.position.set(0, 1.60, 0); body.add(neck);
+      const choker = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.011, 10, 24), mats.gold);
+      choker.rotation.x = Math.PI / 2; choker.position.set(0, 1.56, 0); body.add(choker);
+      const royalCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.11, 0.14, 16, 1, true, Math.PI * 0.65, Math.PI * 0.70), mats.gold.clone());
+      royalCollar.position.set(0, 1.61, -0.02); body.add(royalCollar);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 24), mats.skin);
+      head.scale.set(0.92, 1.15, 1.0); head.position.set(0, 1.76, 0.01); body.add(head);
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.114, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), mats.hair);
+      hairCap.scale.set(0.94, 1.12, 1.02); hairCap.position.set(0, 1.77, -0.005); body.add(hairCap);
+      const hairBun = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 16), mats.hair);
+      hairBun.position.set(0, 1.76, -0.105); body.add(hairBun);
+      [-1, 1].forEach(side => {
+        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.28, 14), mats.skin);
+        upperArm.position.set(side * 0.24, 1.38, 0.01); upperArm.rotation.z = side * 0.28; body.add(upperArm);
+        const armBand = new THREE.Mesh(new THREE.TorusGeometry(0.049, 0.009, 8, 20), mats.gold);
+        armBand.position.set(side * 0.25, 1.34, 0.01); armBand.rotation.x = Math.PI / 2; armBand.rotation.y = side * -0.25; body.add(armBand);
+        const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.034, 0.27, 14), mats.primary);
+        foreArm.position.set(side * 0.30, 1.15, 0.08); foreArm.rotation.z = side * 0.10; foreArm.rotation.x = -0.45; body.add(foreArm);
+        const wristCuff = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.007, 8, 20), mats.gold);
+        wristCuff.position.set(side * 0.31, 1.05, 0.12); wristCuff.rotation.x = Math.PI / 2 - 0.45; body.add(wristCuff);
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), mats.primary);
+        hand.scale.set(0.75, 1.2, 0.5); hand.position.set(side * 0.31, 1.01, 0.14); body.add(hand);
+      });
+    }
+
+    function buildJFCModel(theme, isInteractive) {
+      const root = new THREE.Group();
+      const mats = createMaterials(theme);
+      const selectableMeshes = [];
+
+      function tagMesh(mesh, partName) {
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        if (isInteractive) {
+          mesh.userData.part = partName;
+          mesh.userData.originalEmissive = mesh.material.emissive ? mesh.material.emissive.getHex() : 0x000000;
+          mesh.userData.originalIntensity = mesh.material.emissiveIntensity || 0;
+          selectableMeshes.push(mesh);
+        }
+        return mesh;
+      }
+
+      const body = new THREE.Group();
+      buildHumanBody(body, mats, tagMesh);
+      root.add(body);
+
+      if (theme === 'garuda') {
+        const chest = new THREE.Group();
+        const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.07), mats.primary.clone());
+        chestPlate.position.set(0, 1.36, 0.12); chest.add(tagMesh(chestPlate, 'chest'));
+        const fOut = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.35, 0.02), mats.gold.clone());
+        fOut.position.set(0, 1.36, 0.158); chest.add(tagMesh(fOut, 'chest'));
+        const fIn = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.29, 0.026), mats.secondary.clone());
+        fIn.position.set(0, 1.36, 0.162); chest.add(tagMesh(fIn, 'chest'));
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.062, 0), mats.gem.clone());
+        gem.scale.set(0.85, 1.25, 0.5); gem.position.set(0, 1.36, 0.198); chest.add(tagMesh(gem, 'chest'));
+        [-1, 1].forEach(side => {
+          const p = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.19, 4), mats.gold.clone());
+          p.rotation.z = side * -0.95; p.rotation.y = Math.PI / 4; p.position.set(side * 0.25, 1.50, -0.01); chest.add(tagMesh(p, 'chest'));
+          for (let t = -1; t <= 1; t++) {
+            const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.09, 8), mats.gold.clone());
+            tassel.position.set(side * 0.29, 1.40, t * 0.028); chest.add(tassel);
+          }
+        });
+        root.add(chest);
+
+        const headpiece = new THREE.Group();
+        headpiece.position.set(0, 1.98, -0.02);
+        headpiece.add(tagMesh(new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.020, 14, 64), mats.gold.clone()), 'headpiece'));
+        headpiece.add(tagMesh(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 10, 48), mats.secondary.clone()), 'headpiece'));
+        const tiara = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.105, 0.08, 24, 1, true), mats.gold.clone());
+        tiara.position.set(0, -0.14, 0.03); headpiece.add(tagMesh(tiara, 'headpiece'));
+        for (let i = 0; i < 13; i++) {
+          const a = -Math.PI * 0.15 + (i / 12) * Math.PI * 1.30;
+          const isPeak = i === 6;
+          const len = isPeak ? 0.16 : (i % 2 === 0 ? 0.13 : 0.095);
+          const ray = new THREE.Mesh(new THREE.ConeGeometry(isPeak ? 0.026 : 0.018, len, 4), isPeak ? mats.gold.clone() : (i % 2 === 0 ? mats.secondary.clone() : mats.silver.clone()));
+          const r = 0.295 + len / 2 - 0.02;
+          ray.position.set(Math.cos(a) * r, Math.sin(a) * r, 0); ray.rotation.z = a - Math.PI / 2;
+          headpiece.add(tagMesh(ray, 'headpiece'));
+          const bead = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 10), mats.gold.clone());
+          bead.position.set(Math.cos(a) * 0.26, Math.sin(a) * 0.26, 0.018); headpiece.add(bead);
+        }
+        const peakGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), mats.gem.clone());
+        peakGem.position.set(0, 0.39, 0.01); headpiece.add(tagMesh(peakGem, 'headpiece'));
+        root.add(headpiece);
+
+        const wings = new THREE.Group();
+        wings.position.set(0, 1.38, -0.14);
+        function makeTri(pts, mat) {
+          const s = new THREE.Shape();
+          s.moveTo(pts[0][0], pts[0][1]); s.lineTo(pts[1][0], pts[1][1]); s.lineTo(pts[2][0], pts[2][1]); s.closePath();
+          return tagMesh(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }), mat.clone()), 'wings');
+        }
+        [-1, 1].forEach(side => {
+          const ws = new THREE.Group(); ws.scale.x = side; ws.rotation.y = -0.16;
+          ws.add(makeTri([[0.06, 0.10], [0.90, 0.62], [0.48, -0.05]], mats.primary));
+          const p2 = makeTri([[0.06, 0.04], [0.76, 0.30], [0.42, -0.32]], mats.secondary); p2.position.z = 0.018; ws.add(p2);
+          const p3 = makeTri([[0.06, -0.08], [0.58, -0.18], [0.22, -0.62]], mats.primary); p3.position.z = 0.010; ws.add(p3);
+          const g1 = makeTri([[0.12, 0.14], [0.89, 0.61], [0.74, 0.34]], mats.gold); g1.position.z = 0.024; ws.add(g1);
+          const g2 = makeTri([[0.10, 0.02], [0.68, 0.12], [0.46, -0.16]], mats.gold); g2.position.z = 0.032; ws.add(g2);
+          const strutCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0.05, 0.10, 0.028), new THREE.Vector3(0.45, 0.42, 0.028), new THREE.Vector3(0.90, 0.62, 0.028)]);
+          ws.add(tagMesh(new THREE.Mesh(new THREE.TubeGeometry(strutCurve, 20, 0.016, 8, false), mats.gold.clone()), 'wings'));
+          wings.add(ws);
+        });
+        root.add(wings);
+
+        const skirt = new THREE.Group();
+        skirt.position.set(0, 1.05, 0);
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.07, 24), mats.gold.clone());
+        belt.position.y = 0.02; skirt.add(tagMesh(belt, 'skirt'));
+        const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 0.56, 16, 1, true), mats.primary.clone());
+        inner.position.y = -0.29; skirt.add(tagMesh(inner, 'skirt'));
+        [-2.2, -1.5, -0.8, 0.8, 1.5, 2.2, Math.PI].forEach((ang, idx) => {
+          const hp = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.23, 0.022, 6), idx % 2 === 0 ? mats.secondary.clone() : mats.primary.clone());
+          const r = ang === Math.PI ? 0.30 : 0.27;
+          hp.position.set(Math.sin(ang) * r, -0.22, Math.cos(ang) * r);
+          hp.rotation.x = Math.PI / 2 - 0.52; hp.rotation.z = -ang; skirt.add(tagMesh(hp, 'skirt'));
+          const trim = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.20, 6), mats.gold.clone());
+          trim.position.copy(hp.position); trim.position.y += 0.012; trim.rotation.copy(hp.rotation); trim.rotation.x += Math.PI / 2; skirt.add(trim);
+        });
+        const backFan = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.02, 6), mats.primary.clone());
+        backFan.rotation.x = Math.PI / 2; backFan.position.set(0, -0.28, -0.22); skirt.add(tagMesh(backFan, 'skirt'));
+        root.add(skirt);
+      } else {
+        const chest = new THREE.Group();
+        const ts = new THREE.Shape();
+        ts.moveTo(-0.20, 0.175); ts.lineTo(0.20, 0.175); ts.lineTo(0.12, -0.175); ts.lineTo(-0.12, -0.175); ts.closePath();
+        const tm = new THREE.Mesh(new THREE.ExtrudeGeometry(ts, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008 }), mats.gold.clone());
+        tm.position.set(0, 1.36, 0.145); chest.add(tagMesh(tm, 'chest'));
+        const cg = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), mats.gem.clone());
+        cg.position.set(0, 1.38, 0.195); chest.add(tagMesh(cg, 'chest'));
+        [-1, 1].forEach(side => {
+          const p = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.19, 6), mats.gold.clone());
+          p.rotation.z = side * -0.95; p.position.set(side * 0.23, 1.54, 0); chest.add(tagMesh(p, 'chest'));
+        });
+        root.add(chest);
+
+        const headpiece = new THREE.Group();
+        headpiece.position.set(0, 1.98, -0.02);
+        for (let i = 0; i < 7; i++) {
+          const ang = -Math.PI * 0.42 + (i / 6) * Math.PI * 0.84;
+          const petal = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), i % 2 === 0 ? mats.secondary.clone() : mats.gold.clone());
+          petal.scale.set(0.75, 2.2, 0.25); petal.position.set(Math.sin(ang) * 0.23, Math.cos(ang) * 0.23, 0); petal.rotation.z = -ang;
+          headpiece.add(tagMesh(petal, 'headpiece'));
+        }
+        const cd = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), mats.gem.clone());
+        cd.scale.set(0.8, 1.3, 0.35); cd.position.set(0, 0.26, 0.03); headpiece.add(tagMesh(cd, 'headpiece'));
+        root.add(headpiece);
+
+        const wings = new THREE.Group();
+        wings.position.set(0, 1.32, -0.18);
+        wings.add(tagMesh(new THREE.Mesh(new THREE.CircleGeometry(0.90, 36, 0, Math.PI), mats.primary.clone()), 'wings'));
+        const rim = new THREE.Mesh(new THREE.RingGeometry(0.84, 0.90, 36, 1, 0, Math.PI), mats.gold.clone());
+        rim.position.z = 0.008; wings.add(tagMesh(rim, 'wings'));
+        for (let i = 0; i < 13; i++) {
+          const a = (i / 12) * Math.PI;
+          const strut = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.86, 0.018), mats.gold.clone());
+          strut.position.set(Math.cos(a) * 0.43, Math.sin(a) * 0.43, 0.012); strut.rotation.z = a - Math.PI / 2; wings.add(tagMesh(strut, 'wings'));
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 14), mats.gem.clone());
+          eye.scale.set(0.9, 1.25, 0.4); eye.position.set(Math.cos(a) * 0.78, Math.sin(a) * 0.78, 0.02); eye.rotation.z = a - Math.PI / 2; wings.add(tagMesh(eye, 'wings'));
+        }
+        root.add(wings);
+
+        const skirt = new THREE.Group();
+        skirt.position.set(0, 1.05, 0);
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.07, 24), mats.gold.clone());
+        belt.position.y = 0.02; skirt.add(tagMesh(belt, 'skirt'));
+        const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 0.30, 8), mats.secondary.clone());
+        t1.position.y = -0.15; skirt.add(tagMesh(t1, 'skirt'));
+        const t2 = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 0.42, 8), mats.primary.clone());
+        t2.position.y = -0.45; skirt.add(tagMesh(t2, 'skirt'));
+        const hem = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.018, 8, 8), mats.gold.clone());
+        hem.rotation.x = Math.PI / 2; hem.position.y = -0.66; skirt.add(tagMesh(hem, 'skirt'));
+        root.add(skirt);
+      }
+
+      return { root, selectableMeshes };
+    }
+
+    let mainModel = buildJFCModel(currentCostume, true);
+    scene.add(mainModel.root);
+    let miniModel = buildJFCModel(currentCostume, false);
+    miniModel.root.visible = false;
+    scene.add(miniModel.root);
+
+    function switchCostume(theme) {
+      if (theme === currentCostume) return;
+      currentCostume = theme;
+      document.querySelectorAll('.costume-btn').forEach(b => b.classList.toggle('active', b.dataset.costume === theme));
+      scene.remove(mainModel.root); scene.remove(miniModel.root);
+      mainModel = buildJFCModel(theme, true); miniModel = buildJFCModel(theme, false);
+      scene.add(mainModel.root); scene.add(miniModel.root);
+      const g = theme === 'garuda';
+      document.getElementById('part-wings-title').textContent = g ? 'Sayap Besar' : 'Kipas Ekor Merak';
+      document.getElementById('part-wings-sub').textContent = g ? 'Segitiga • 180 cm' : '½ Lingkaran • 180 cm';
+      document.getElementById('part-head-title').textContent = g ? 'Hiasan Kepala' : 'Mahkota Teratai';
+      document.getElementById('part-head-sub').textContent = g ? 'Lingkaran • Ø 60 cm' : 'Belah Ketupat • 60 cm';
+      document.getElementById('part-chest-title').textContent = g ? 'Ornamen Dada' : 'Korset Trapesium';
+      document.getElementById('part-chest-sub').textContent = g ? 'Persegi Pjg • 40×35 cm' : 'Trapesium • 40×35 cm';
+      document.getElementById('part-skirt-title').textContent = g ? 'Rok Poligon' : 'Rok Kerucut';
+      document.getElementById('part-skirt-sub').textContent = g ? 'Segi Enam • 90 cm' : 'Oktagon • Ø 90 cm';
+      challengeIdx = 0;
+      applyMode(currentMode); updateHighlight(); updateMarkerContent();
+    }
+
+    function createLine(pts, color, dashed = false, depthTest = true) {
+      const geo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p)));
+      const mat = dashed ? new THREE.LineDashedMaterial({ color, dashSize: 0.08, gapSize: 0.05, depthTest }) : new THREE.LineBasicMaterial({ color, depthTest });
+      const line = new THREE.Line(geo, mat);
+      if (dashed) line.computeLineDistances();
+      if (!depthTest) line.renderOrder = 999;
+      return line;
+    }
+
+    function createDimLine(p1, p2, color) {
+      const g = new THREE.Group();
+      const v1 = new THREE.Vector3(...p1), v2 = new THREE.Vector3(...p2);
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([v1, v2]), new THREE.LineBasicMaterial({ color })));
+      const capGeo = new THREE.SphereGeometry(0.02, 10, 10);
+      const capMat = new THREE.MeshBasicMaterial({ color });
+      const c1 = new THREE.Mesh(capGeo, capMat); c1.position.copy(v1);
+      const c2 = new THREE.Mesh(capGeo, capMat); c2.position.copy(v2);
+      g.add(c1, c2); return g;
+    }
+
+    const geometryOverlay = new THREE.Group(); geometryOverlay.visible = false; scene.add(geometryOverlay);
+    geometryOverlay.add(createLine([[0, 0, 0.28], [0, 2.52, 0.28]], 0xef4444, true, false));
+    [-1, 1].forEach(side => {
+      geometryOverlay.add(createLine([[side * 0.06, 1.48, -0.09], [side * 0.90, 2.00, -0.22], [side * 0.48, 1.33, -0.15], [side * 0.06, 1.48, -0.09]], 0xfacc15, false, false));
+    });
+    const circlePts = [];
+    for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; circlePts.push([Math.cos(a) * 0.30, 1.98 + Math.sin(a) * 0.30, 0.04]); }
+    geometryOverlay.add(createLine(circlePts, 0x38bdf8, false, false));
+    geometryOverlay.add(createLine([[-0.20, 1.535, 0.20], [0.20, 1.535, 0.20], [0.20, 1.185, 0.20], [-0.20, 1.185, 0.20], [-0.20, 1.535, 0.20]], 0xf472b6, false, false));
+
+    const measurementOverlay = new THREE.Group(); measurementOverlay.visible = false; scene.add(measurementOverlay);
+    measurementOverlay.add(createDimLine([1.15, 0, 0], [1.15, 2.40, 0], 0xdc2626));
+    measurementOverlay.add(createDimLine([1.05, 0, 0], [1.22, 0, 0], 0xdc2626));
+    measurementOverlay.add(createDimLine([1.05, 2.40, 0], [1.22, 2.40, 0], 0xdc2626));
+    measurementOverlay.add(createDimLine([-0.90, 2.15, -0.14], [0.90, 2.15, -0.14], 0x1e3a8a));
+    measurementOverlay.add(createDimLine([-0.30, 2.38, 0.05], [0.30, 2.38, 0.05], 0xd4af37));
+    measurementOverlay.add(createDimLine([-0.20, 1.36, 0.28], [0.20, 1.36, 0.28], 0x059669));
+
+    const similarityOverlay = new THREE.Group(); similarityOverlay.visible = false; scene.add(similarityOverlay);
+    function updateSimilarityOverlay() {
+      while (similarityOverlay.children.length > 0) similarityOverlay.remove(similarityOverlay.children[0]);
+      if (!showSimGuides) return;
+      const vs = 0.52;
+      similarityOverlay.add(createDimLine([-1.70, 0, 0], [-1.70, 2.40, 0], 0xef4444));
+      similarityOverlay.add(createDimLine([1.60, 0, 0], [1.60, 2.40 * vs, 0], 0xef4444));
+      similarityOverlay.add(createDimLine([-2.05, 2.15, 0], [-0.25, 2.15, 0], 0x2563eb));
+      similarityOverlay.add(createDimLine([1.15 - 0.90 * vs, 2.15 * vs, 0], [1.15 + 0.90 * vs, 2.15 * vs, 0], 0x2563eb));
+      similarityOverlay.add(createLine([[-1.15, 2.40, 0], [1.15, 2.40 * vs, 0]], 0xfacc15, true, false));
+      similarityOverlay.add(createLine([[-1.15, 0.02, 0], [1.15, 0.02, 0]], 0x94a3b8, true, false));
+    }
+
+    const activeLabels = [];
+    function clearLabels() { labelLayer.innerHTML = ''; activeLabels.length = 0; }
+    function addLabel(text, x, y, z, cls = '') {
+      const el = document.createElement('div');
+      el.className = `label-3d ${cls}`;
+      el.textContent = text;
+      labelLayer.appendChild(el);
+      activeLabels.push({ el, pos: new THREE.Vector3(x, y, z) });
+    }
+    function rebuildLabels() {
+      clearLabels();
+      const c = COSTUME_DATA[currentCostume];
+      const p = c.parts;
+      if (isARActive && isARLocked) {
+        const s = currentScale;
+        addLabel(`${c.label.toUpperCase()} 3D`, 0, 2.30, 0, 'title-badge');
+        addLabel(`Skala 1:${s} (t' = ${fmtNum(240 / s)} cm)`, 0, 2.02, 0.1, 'highlight');
+        addLabel('∠ 38°', -0.78, 1.58, 0.05, 'similarity');
+        addLabel(`Sebangun (1:${s})`, 0.78, 1.25, 0.05, 'similarity');
+        return;
+      }
+      if (currentMode === 'geometry') {
+        addLabel('Sumbu Simetri', 0, 2.58, 0.28, 'similarity');
+        addLabel('A', 0.06, 1.54, -0.04, 'vertex'); addLabel('B', 0.92, 2.04, -0.18, 'vertex'); addLabel('C', 0.50, 1.28, -0.12, 'vertex');
+        addLabel(`${p.wings.shapeTag} (∠38°/71°)`, 0.72, 1.88, -0.10, selectedPart === 'wings' ? 'highlight' : '');
+        addLabel(`${p.headpiece.shapeTag} Ø60 cm`, 0, 2.38, 0.05, selectedPart === 'headpiece' ? 'highlight' : '');
+        addLabel(`${p.chest.shapeTag} 40×35`, 0, 1.36, 0.26, selectedPart === 'chest' ? 'highlight' : '');
+        addLabel(`${p.skirt.shapeTag}`, 0, 0.55, -0.25, selectedPart === 'skirt' ? 'highlight' : '');
+      } else if (currentMode === 'measurement' && showMeasurements) {
+        addLabel('Tinggi: 240 cm', 1.26, 1.20, 0, selectedPart === 'total' ? 'highlight' : '');
+        addLabel('Lebar Sayap: 180 cm', 0, 2.24, -0.14, selectedPart === 'wings' ? 'highlight' : '');
+        addLabel('Mahkota: 60 cm', 0, 2.48, 0.05, selectedPart === 'headpiece' ? 'highlight' : '');
+        addLabel('Dada: 40 cm', 0, 1.36, 0.36, selectedPart === 'chest' ? 'highlight' : '');
+      } else if (currentMode === 'scale') {
+        const s = currentScale;
+        addLabel('ASLI (1:1)', -0.95, 2.55, 0, 'title-badge');
+        addLabel(`MINIATUR (1:${s})`, 1.05, Math.max(0.55, (2.40 / s) * 1.5 + 0.35), 0, 'title-badge');
+        addLabel(`t' = ${fmtNum(240 / s)} cm`, 1.05, Math.max(0.25, (2.40 / s) + 0.12), 0, 'highlight');
+      } else if (currentMode === 'similarity') {
+        const s = currentScale, vs = 0.52;
+        addLabel('MODEL ASLI (1:1)', -1.15, 2.72, 0, 'title-badge');
+        addLabel(`MINIATUR (Skala 1:${s})`, 1.15, 2.58 * vs + 0.35, 0, 'title-badge');
+        if (showSimGuides) {
+          addLabel('t = 240 cm', -1.80, 1.20, 0, 'similarity');
+          addLabel(`t' = ${fmtNum(240 / s)} cm`, 1.72, 1.20 * vs, 0, 'similarity');
+          addLabel('Sayap = 180 cm', -1.15, 2.23, 0, 'similarity');
+          addLabel(`Sayap' = ${fmtNum(180 / s)} cm`, 1.15, 2.23 * vs, 0, 'similarity');
+          addLabel('∠ 38° = ∠ 38°', 0, 1.88, 0.1, 'highlight');
+        }
+      }
+    }
+
+    function updateHighlight() {
+      mainModel.selectableMeshes.forEach(mesh => {
+        if (!mesh.material.emissive) return;
+        const match = selectedPart !== 'total' && mesh.userData.part === selectedPart;
+        mesh.material.emissive.setHex(match ? 0xd4af37 : mesh.userData.originalEmissive);
+        mesh.material.emissiveIntensity = match ? 0.55 : mesh.userData.originalIntensity;
+      });
+    }
+
+    function fmtNum(n) { return Number.isInteger(n) ? String(n) : n.toFixed(1); }
+
+    function updateRightPanel() {
+      const costumeObj = COSTUME_DATA[currentCostume];
+      const data = costumeObj.parts[selectedPart];
+      document.getElementById('info-costume-name').textContent = costumeObj.label;
+      document.getElementById('info-title').textContent = data.name;
+      document.getElementById('info-badge').textContent = isARActive ? 'AR MODE' : currentMode.toUpperCase();
+      document.getElementById('geo-shape-tag').textContent = data.shapeTag;
+      document.getElementById('geo-name').textContent = data.geoName;
+      document.getElementById('geo-sides').textContent = data.sides;
+      document.getElementById('geo-desc').textContent = data.desc;
+      document.getElementById('smp-explanation').innerHTML = data.smp;
+      document.getElementById('meas-label').textContent = data.measLabel;
+      document.getElementById('meas-value').textContent = data.unitText;
+      const s = currentScale;
+      const k2 = 1 / (s * s);
+      document.getElementById('jfc-integration-note').innerHTML = `<p>${costumeObj.integrationNote}</p><p class="font-mono text-[10px] text-[#0f2547]">L' = (1/${s})² × L = <strong>${k2.toFixed(4)} × L</strong></p>`;
+      document.getElementById('scale-factor-badge').textContent = `k = 1/${s}`;
+      document.getElementById('scale-formula').textContent = `Mini = ${data.realCm} cm ÷ ${s} = ${fmtNum(data.realCm / s)} cm`;
+      document.getElementById('scale-table').innerHTML = `
+        <div class="flex justify-between"><span>Tinggi (240 cm)</span><strong class="text-[#0f2547]">${fmtNum(240 / s)} cm</strong></div>
+        <div class="flex justify-between"><span>Sayap (180 cm)</span><strong class="text-[#0f2547]">${fmtNum(180 / s)} cm</strong></div>
+        <div class="flex justify-between"><span>Mahkota (60 cm)</span><strong class="text-[#0f2547]">${fmtNum(60 / s)} cm</strong></div>
+        <div class="flex justify-between"><span>Dada (40 cm)</span><strong class="text-[#0f2547]">${fmtNum(40 / s)} cm</strong></div>
+      `;
+      document.getElementById('sim-ratio-text').textContent = `1 : ${s}`;
+      document.getElementById('sim-math-proof').innerHTML = `${fmtNum(240 / s)}/240 = ${fmtNum(180 / s)}/180 = <strong>1/${s}</strong> (Sebangun)`;
+    }
+
+    function applyMode(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+      geometryOverlay.visible = (mode === 'geometry');
+      measurementOverlay.visible = (mode === 'measurement' && showMeasurements);
+      similarityOverlay.visible = (mode === 'similarity');
+      miniModel.root.visible = !isARActive && (mode === 'scale' || mode === 'similarity');
+      mainModel.root.position.set(0, 0, 0);
+      if (!isARActive && mode === 'scale') {
+        mainModel.root.position.set(-0.95, 0, 0); miniModel.root.position.set(1.05, 0, 0); targetMiniScale = 1 / currentScale;
+      } else if (!isARActive && mode === 'similarity') {
+        mainModel.root.position.set(-1.15, 0, 0); miniModel.root.position.set(1.15, 0, 0); targetMiniScale = 0.52; updateSimilarityOverlay();
+      }
+      rebuildLabels(); updateRightPanel();
+    }
+
+    function selectPart(partKey) {
+      selectedPart = partKey;
+      document.querySelectorAll('.part-btn').forEach(b => b.classList.toggle('active', b.dataset.part === partKey));
+      updateHighlight(); rebuildLabels(); updateRightPanel();
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', e => { pointerDownPos = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('pointermove', e => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(mainModel.selectableMeshes, false);
+      if (hits.length > 0) {
+        const pKey = hits[0].object.userData.part || 'total';
+        const info = COSTUME_DATA[currentCostume].parts[pKey];
+        tooltip.style.display = 'block'; tooltip.style.left = `${e.clientX}px`; tooltip.style.top = `${e.clientY}px`;
+        tooltip.textContent = `${info.name} — ${info.shapeTag} (${info.unitText})`;
+        renderer.domElement.style.cursor = 'pointer';
+      } else { tooltip.style.display = 'none'; renderer.domElement.style.cursor = 'grab'; }
+    });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (Math.abs(e.clientX - pointerDownPos.x) > 5 || Math.abs(e.clientY - pointerDownPos.y) > 5) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(mainModel.selectableMeshes, false);
+      if (hits.length > 0) selectPart(hits[0].object.userData.part || 'total');
+    });
+
+    // Knowledge Hub & Latsol
+    const hubModal = document.getElementById('hub-modal');
+    function setHubTab(tab) {
+      document.querySelectorAll('.hub-tab').forEach(b => b.classList.toggle('active', b.dataset.hubTab === tab));
+      ['knowledge', 'formulas', 'latsol'].forEach(t => document.getElementById(`hub-tab-${t}`).classList.toggle('hidden', t !== tab));
+    }
+    function renderLatsol() {
+      const wrap = document.getElementById('latsol-list');
+      wrap.innerHTML = INTEGRATED_LATSOL.map((item, i) => `
+        <div class="rounded-xl border border-slate-200 p-3.5 bg-white shadow-sm space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold uppercase text-[#1e3a8a]">${item.id} • ${item.topic}</span>
+            <span id="latsol-badge-${item.id}" class="text-[10px] font-bold px-2 py-0.5 rounded-full ${latsolSolved.has(item.id) ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">
+              ${latsolSolved.has(item.id) ? 'Selesai (+10)' : 'Belum dijawab'}
+            </span>
+          </div>
+          <p class="font-semibold text-[#0f2547] leading-relaxed">${i + 1}. ${item.q}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="latsol-input-${item.id}" type="number" step="any" placeholder="Jawaban..." class="w-32 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-[#0f2547]" />
+            <span class="text-[11px] font-bold text-slate-500">${item.unit}</span>
+            <button data-latsol-check="${item.id}" class="px-3 py-1.5 rounded-lg bg-[#0f2547] text-white font-bold text-[11px] hover:bg-[#1e3a8a] transition">Cek</button>
+            <button data-latsol-hint="${item.id}" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-[#0f2547] font-bold text-[11px] hover:bg-amber-200 transition">Rumus</button>
+          </div>
+          <div id="latsol-fb-${item.id}" class="hidden text-[11px] rounded-lg p-2 border"></div>
+        </div>
+      `).join('');
+      wrap.querySelectorAll('[data-latsol-hint]').forEach(btn => btn.addEventListener('click', () => {
+        const item = INTEGRATED_LATSOL.find(x => x.id === btn.dataset.latsolHint);
+        const fb = document.getElementById(`latsol-fb-${item.id}`);
+        fb.className = 'text-[11px] rounded-lg p-2 border bg-amber-50 border-amber-200 text-slate-700';
+        fb.innerHTML = `<strong>Petunjuk:</strong> ${item.hint}`;
+      }));
+      wrap.querySelectorAll('[data-latsol-check]').forEach(btn => btn.addEventListener('click', () => {
+        const item = INTEGRATED_LATSOL.find(x => x.id === btn.dataset.latsolCheck);
+        const val = parseFloat(document.getElementById(`latsol-input-${item.id}`).value);
+        const fb = document.getElementById(`latsol-fb-${item.id}`);
+        if (Math.abs(val - item.answer) < 0.01) {
+          if (!latsolSolved.has(item.id)) {
+            latsolSolved.add(item.id); latsolScore += 10; challengeScore += 10;
+            document.getElementById('header-score').textContent = challengeScore;
+            document.getElementById('latsol-score').textContent = latsolScore;
+            document.getElementById(`latsol-badge-${item.id}`).className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+            document.getElementById(`latsol-badge-${item.id}`).textContent = 'Selesai (+10)';
+          }
+          fb.className = 'text-[11px] rounded-lg p-2 border bg-emerald-50 border-emerald-300 text-emerald-900';
+          fb.innerHTML = `<strong>Tepat!</strong> ${item.explain}`;
+        } else {
+          fb.className = 'text-[11px] rounded-lg p-2 border bg-red-50 border-red-300 text-red-900';
+          fb.innerHTML = `<strong>Belum tepat.</strong> Jawaban: <strong>${item.answer} ${item.unit}</strong>. ${item.explain}`;
+        }
+      }));
+    }
+    document.getElementById('btn-open-hub').addEventListener('click', () => { renderLatsol(); setHubTab('knowledge'); hubModal.classList.remove('hidden'); });
+    document.getElementById('btn-panel-to-hub').addEventListener('click', () => { renderLatsol(); setHubTab('formulas'); hubModal.classList.remove('hidden'); });
+    document.getElementById('btn-close-hub').addEventListener('click', () => hubModal.classList.add('hidden'));
+    document.querySelectorAll('.hub-tab').forEach(b => b.addEventListener('click', () => setHubTab(b.dataset.hubTab)));
+
+    // Interactive Math Challenge
+    const challengeModal = document.getElementById('challenge-modal');
+    function loadChallenge() {
+      const list = COSTUME_DATA[currentCostume].challenges;
+      const item = list[challengeIdx % list.length];
+      document.getElementById('challenge-costume-label').textContent = COSTUME_DATA[currentCostume].label;
+      document.getElementById('challenge-index').textContent = `Soal ${(challengeIdx % list.length) + 1} / ${list.length}`;
+      document.getElementById('challenge-question').textContent = item.q;
+      document.getElementById('challenge-tag').textContent = item.tag;
+      document.getElementById('challenge-hint').textContent = item.hint;
+      document.getElementById('challenge-hint').classList.add('hidden');
+      document.getElementById('challenge-unit').textContent = item.unit;
+      document.getElementById('challenge-input').value = '';
+      document.getElementById('challenge-feedback').classList.add('hidden');
+      document.getElementById('challenge-score').textContent = challengeScore;
+      document.getElementById('header-score').textContent = challengeScore;
+    }
+    document.getElementById('btn-open-challenge').addEventListener('click', () => { loadChallenge(); challengeModal.classList.remove('hidden'); });
+    document.getElementById('btn-close-challenge').addEventListener('click', () => challengeModal.classList.add('hidden'));
+    document.getElementById('btn-toggle-hint').addEventListener('click', () => document.getElementById('challenge-hint').classList.toggle('hidden'));
+    document.getElementById('btn-check-answer').addEventListener('click', () => {
+      const list = COSTUME_DATA[currentCostume].challenges;
+      const item = list[challengeIdx % list.length];
+      const val = parseFloat(document.getElementById('challenge-input').value);
+      const fb = document.getElementById('challenge-feedback');
+      fb.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-900', 'border-emerald-300', 'bg-red-50', 'text-red-900', 'border-red-300');
+      fb.classList.add('border');
+      if (Math.abs(val - item.answer) < 0.01) {
+        challengeScore += 10;
+        fb.classList.add('bg-emerald-50', 'text-emerald-900', 'border-emerald-300');
+        fb.innerHTML = `<strong>Benar! (+10 poin)</strong><br/>${item.explain}`;
+      } else {
+        fb.classList.add('bg-red-50', 'text-red-900', 'border-red-300');
+        fb.innerHTML = `<strong>Kurang tepat.</strong> Jawaban yang benar adalah <strong>${item.answer} ${item.unit}</strong>.<br/>${item.explain}`;
+      }
+      document.getElementById('challenge-score').textContent = challengeScore;
+      document.getElementById('header-score').textContent = challengeScore;
+    });
+    document.getElementById('btn-next-question').addEventListener('click', () => { challengeIdx++; loadChallenge(); });
+
+    // Marker Print Modal
+    const markerModal = document.getElementById('marker-modal');
+    function updateMarkerContent() {
+      const c = COSTUME_DATA[currentCostume];
+      document.getElementById('marker-costume-name').textContent = c.label;
+      document.getElementById('marker-title-inner').textContent = c.label.toUpperCase();
+      document.getElementById('marker-scale-label').textContent = `SKALA 1 : ${currentScale}`;
+      document.getElementById('marker-h').textContent = fmtNum(240 / currentScale);
+      document.getElementById('marker-w').textContent = fmtNum(180 / currentScale);
+    }
+    document.getElementById('btn-open-marker').addEventListener('click', () => { updateMarkerContent(); markerModal.classList.remove('hidden'); });
+    document.getElementById('btn-close-marker').addEventListener('click', () => markerModal.classList.add('hidden'));
+    document.getElementById('btn-print-marker').addEventListener('click', () => window.print());
+
+    // Enhanced AR Mode (Camera + Scanner Reticle + Lock Target)
+    const arVideo = document.getElementById('ar-video');
+    const arControls = document.getElementById('ar-controls');
+    const arReticle = document.getElementById('ar-reticle');
+    const reticleBox = document.getElementById('reticle-box');
+    const reticleStatus = document.getElementById('reticle-status');
+    const arBadgeDot = document.getElementById('ar-badge-dot');
+    const arStatusText = document.getElementById('ar-status-text');
+    const btnArLock = document.getElementById('btn-ar-lock');
+    const btnArRotate = document.getElementById('btn-ar-rotate');
+
+    function setARLockState(locked) {
+      isARLocked = locked;
+      reticleBox.classList.toggle('locked', locked);
+      if (locked) {
+        arBadgeDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+        arStatusText.textContent = 'Target Terkunci';
+        arPlaced = true;
+        reticleStatus.textContent = `Model ditempatkan • ${COSTUME_DATA[currentCostume].label} (1:${currentScale})`;
+        btnArLock.textContent = 'Atur Ulang';
+        const s = parseFloat(document.getElementById('ar-scale-slider').value);
+        mainModel.root.scale.set(s, s, s);
+        document.getElementById('ar-hint').textContent = 'Model aktif. Geser pada layar untuk memindahkan posisi; gunakan dua jari untuk mengubah ukuran.';
+      } else {
+        arBadgeDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+        arStatusText.textContent = 'AR Scanning';
+        reticleStatus.textContent = 'Ketuk layar untuk menempatkan model 3D';
+        btnArLock.textContent = 'Kunci di Target';
+      }
+      rebuildLabels();
+    }
+
+    async function stopAR() {
+      isARActive = false; isARLocked = false; arAutoRotate = false; arPlaced = false;
+      controls.enabled = true;
+      document.getElementById('ar-hint').style.display = 'none';
+      if (arStream) { arStream.getTracks().forEach(t => t.stop()); arStream = null; }
+      arVideo.style.display = 'none';
+      arControls.classList.add('hidden');
+      arReticle.style.display = 'none';
+      btnArRotate.textContent = 'Putar: OFF';
+      scene.background = new THREE.Color(0xeef2f7);
+      floor.visible = true; grid.visible = true;
+      mainModel.root.scale.set(1, 1, 1);
+      mainModel.root.position.set(0, 0, 0);
+      mainModel.root.rotation.y = 0;
+      applyMode(currentMode);
+    }
+
+    document.getElementById('btn-toggle-ar').addEventListener('click', async () => {
+      if (isARActive) { await stopAR(); return; }
+      isARActive = true;
+      controls.enabled = false;
+      document.getElementById('ar-hint').style.display = 'block';
+      arControls.classList.remove('hidden');
+      arReticle.style.display = 'flex';
+      floor.visible = false; grid.visible = false;
+      miniModel.root.visible = false;
+      mainModel.root.position.set(0, 0, 0);
+      setARLockState(false);
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          arStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+          arVideo.srcObject = arStream;
+          arVideo.style.display = 'block';
+          scene.background = null;
+        } catch (err) {
+          scene.background = new THREE.Color(0xdbe4f0);
+          reticleStatus.textContent = 'Kamera tidak aktif — Mode Simulasi AR';
+          document.getElementById('ar-hint').textContent = 'Kamera tidak tersedia. Anda tetap dapat mencoba penempatan model dalam mode simulasi.';
+        }
+      } else {
+        scene.background = new THREE.Color(0xdbe4f0);
+        reticleStatus.textContent = 'Browser tanpa kamera — Mode Simulasi AR';
+        document.getElementById('ar-hint').textContent = 'Browser tidak mendukung kamera. Mode simulasi tetap dapat digunakan.';
+      }
+      updateRightPanel();
+    });
+    btnArLock.addEventListener('click', () => setARLockState(!isARLocked));
+    btnArRotate.addEventListener('click', () => {
+      arAutoRotate = !arAutoRotate;
+      btnArRotate.textContent = arAutoRotate ? 'Putar: ON' : 'Putar: OFF';
+    });
+    document.getElementById('btn-exit-ar').addEventListener('click', stopAR);
+    document.getElementById('ar-scale-slider').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      mainModel.root.scale.set(v, v, v);
+      if (isARActive && isARLocked) reticleStatus.textContent = `Ukuran model ${Math.round(v * 100)}% • Skala pembelajaran 1:${currentScale}`;
+    });
+
+    // Penempatan dan manipulasi model pada tampilan kamera (AR overlay interaktif).
+    const arCanvas = renderer.domElement;
+    const arPointers = new Map();
+    let pinchStartDistance = 0;
+    let pinchStartScale = 0.75;
+    let dragStart = null;
+    function pointerPosition(e) {
+      const r = arCanvas.getBoundingClientRect();
+      return { x: (e.clientX-r.left)/r.width, y: (e.clientY-r.top)/r.height };
+    }
+    function placeModelAt(pos) {
+      mainModel.root.position.x = (pos.x - 0.5) * 3.0;
+      mainModel.root.position.z = (0.5 - pos.y) * 1.1;
+    }
+    function pointerDistance() {
+      const pts = [...arPointers.values()];
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+    }
+    arCanvas.addEventListener('pointerdown', e => {
+      if (!isARActive) return;
+      e.preventDefault(); arCanvas.setPointerCapture(e.pointerId);
+      const pos = pointerPosition(e); arPointers.set(e.pointerId, pos);
+      if (arPointers.size === 1) {
+        if (!isARLocked) { placeModelAt(pos); setARLockState(true); }
+        dragStart = { pos, x: mainModel.root.position.x, z: mainModel.root.position.z };
+      } else if (arPointers.size === 2) {
+        pinchStartDistance = pointerDistance();
+        pinchStartScale = mainModel.root.scale.x;
+      }
+    });
+    arCanvas.addEventListener('pointermove', e => {
+      if (!isARActive || !arPointers.has(e.pointerId)) return;
+      e.preventDefault();
+      arPointers.set(e.pointerId, pointerPosition(e));
+      if (arPointers.size === 1 && dragStart && isARLocked) {
+        const pos = arPointers.get(e.pointerId);
+        mainModel.root.position.x = dragStart.x + (pos.x-dragStart.pos.x)*3.0;
+        mainModel.root.position.z = dragStart.z - (pos.y-dragStart.pos.y)*1.1;
+      } else if (arPointers.size === 2 && pinchStartDistance > 0) {
+        const ratio = pointerDistance()/pinchStartDistance;
+        const next = Math.max(0.25, Math.min(1.4, pinchStartScale*ratio));
+        mainModel.root.scale.setScalar(next);
+        document.getElementById('ar-scale-slider').value = next;
+      }
+    });
+    function finishPointer(e) {
+      arPointers.delete(e.pointerId);
+      if (arPointers.size < 2) pinchStartDistance = 0;
+      if (arPointers.size === 0) dragStart = null;
+    }
+    arCanvas.addEventListener('pointerup', finishPointer);
+    arCanvas.addEventListener('pointercancel', finishPointer);
+
+    // General UI listeners
+    document.querySelectorAll('.costume-btn').forEach(b => b.addEventListener('click', () => switchCostume(b.dataset.costume)));
+    document.querySelectorAll('.part-btn').forEach(b => b.addEventListener('click', () => selectPart(b.dataset.part)));
+    document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => applyMode(b.dataset.mode)));
+
+    function setScale(s) {
+      currentScale = Math.max(2, Math.min(100, s));
+      document.getElementById('custom-scale-input').value = currentScale;
+      document.querySelectorAll('.scale-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.scale, 10) === currentScale));
+      updateMarkerContent();
+      if (isARActive && isARLocked) rebuildLabels();
+      else if (currentMode === 'scale' || currentMode === 'similarity') applyMode(currentMode);
+      else updateRightPanel();
+    }
+    document.querySelectorAll('.scale-btn').forEach(b => b.addEventListener('click', () => setScale(parseInt(b.dataset.scale, 10))));
+    document.getElementById('btn-apply-custom-scale').addEventListener('click', () => {
+      const v = parseInt(document.getElementById('custom-scale-input').value, 10);
+      if (!isNaN(v) && v >= 2) setScale(v);
+    });
+    document.getElementById('toggle-measurements').addEventListener('change', e => {
+      showMeasurements = e.target.checked;
+      measurementOverlay.visible = (currentMode === 'measurement' && showMeasurements);
+      rebuildLabels();
+    });
+    document.getElementById('toggle-sim-guides').addEventListener('change', e => {
+      showSimGuides = e.target.checked;
+      if (currentMode === 'similarity') { updateSimilarityOverlay(); rebuildLabels(); }
+    });
+    document.getElementById('btn-reset-view').addEventListener('click', () => {
+      camera.position.copy(defaultCamPos); controls.target.copy(defaultTarget); controls.update();
+    });
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      camera.position.addScaledVector(new THREE.Vector3().subVectors(controls.target, camera.position).normalize(), 0.55); controls.update();
+    });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      camera.position.addScaledVector(new THREE.Vector3().subVectors(controls.target, camera.position).normalize(), -0.55); controls.update();
+    });
+    document.getElementById('toggle-left-btn').addEventListener('click', () => document.getElementById('left-panel').classList.toggle('-translate-x-[120%]'));
+    document.getElementById('toggle-right-btn').addEventListener('click', () => document.getElementById('right-panel').classList.toggle('translate-x-[120%]'));
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      if (isARActive && arAutoRotate) mainModel.root.rotation.y += 0.008;
+      if (miniModel.root.visible) {
+        actualMiniScale += (targetMiniScale - actualMiniScale) * 0.12;
+        miniModel.root.scale.set(actualMiniScale, actualMiniScale, actualMiniScale);
+      }
+      renderer.render(scene, camera);
+      const w = window.innerWidth, h = window.innerHeight;
+      activeLabels.forEach(item => {
+        const p = item.pos.clone().project(camera);
+        if (p.z > 1) { item.el.style.opacity = '0'; return; }
+        item.el.style.opacity = '1';
+        item.el.style.left = `${(p.x * 0.5 + 0.5) * w}px`;
+        item.el.style.top = `${(-p.y * 0.5 + 0.5) * h}px`;
+      });
+    }
+
+    // CUSTOM IMAGE TRACKING AR: user uploads their own design image as a trackable target.
+    let customMindAR = null;
+    let customTargetImage = null;
+    let customARStarting = false;
+    const customARContainer = document.getElementById('custom-ar-container');
+    const customARPanel = document.getElementById('custom-ar-panel');
+    const customARMessage = document.getElementById('custom-ar-message');
+    const customTargetInput = document.getElementById('custom-target-input');
+    function customMessage(message) { customARMessage.textContent = message; }
+
+    // AI Image Quality Analyzer: checks brightness, contrast & sharpness before AR tracking
+    async function analyzeTargetWithAI(bitmap) {
+      const c = document.createElement('canvas');
+      const size = 128;
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, size, size);
+      const data = ctx.getImageData(0, 0, size, size).data;
+      let sum = 0, sumSq = 0, edgeScore = 0;
+      const gray = new Float32Array(size * size);
+      for (let i = 0; i < size * size; i++) {
+        const g = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+        gray[i] = g; sum += g; sumSq += g * g;
+      }
+      const mean = sum / (size * size);
+      const variance = Math.max(0, (sumSq / (size * size)) - mean * mean);
+      const contrast = Math.sqrt(variance);
+      for (let y = 1; y < size - 1; y++) {
+        for (let x = 1; x < size - 1; x++) {
+          const idx = y * size + x;
+          const gx = Math.abs(gray[idx + 1] - gray[idx - 1]);
+          const gy = Math.abs(gray[idx + size] - gray[idx - size]);
+          if (gx + gy > 30) edgeScore++;
+        }
+      }
+      const score = Math.min(100, Math.round((contrast / 64) * 50 + (edgeScore / (size * size * 0.25)) * 50));
+      let advice = 'Kualitas sangat baik untuk tracking AR.';
+      if (score < 40) advice = 'Gambar kurang kontras/detail. Gunakan gambar yang lebih tajam dan terang agar scan lancar.';
+      else if (score < 70) advice = 'Kualitas cukup baik. Pastikan pencahayaan ruangan cukup saat memindai.';
+      return { score, mean: Math.round(mean), contrast: Math.round(contrast), advice };
+    }
+
+    async function stopCustomImageAR() {
+      if (customMindAR) { try { customMindAR.renderer.setAnimationLoop(null); } catch(e) {} try { await customMindAR.stop(); } catch(e) {} customMindAR = null; }
+      customARStarting = false; customARContainer.style.display = 'none'; customARContainer.innerHTML = ''; customARPanel.classList.add('hidden');
+      document.getElementById('canvas-container').style.display = ''; document.getElementById('label-layer').style.display = '';
+    }
+
+    async function startCustomImageTracking(file) {
+      if (!file || !file.type.startsWith('image/')) { customMessage('Pilih file gambar JPG atau PNG.'); return; }
+      if (customARStarting) return;
+      customARStarting = true;
+      customTargetImage = file;
+      customARPanel.classList.remove('hidden');
+      let targetUrl = null;
+      let bitmap = null;
+
+      try {
+        // 1. Analyze target image with local AI quality check
+        customMessage('AI sedang menganalisis kualitas & detail gambar…');
+        bitmap = await createImageBitmap(file);
+        const aiReport = await analyzeTargetWithAI(bitmap);
+        customMessage(`Skor AI Target: ${aiReport.score}/100 — ${aiReport.advice}`);
+
+        // 2. Check camera availability safely
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Kamera tidak tersedia di browser/iframe ini.');
+        }
+
+        // 3. Load MindAR modules safely
+        customMessage(`AI Skor: ${aiReport.score}/100 • Memuat mesin pelacakan AR…`);
+        const [mindARThreeMod, mindARImageMod] = await Promise.all([
+          import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js'),
+          import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js')
+        ]);
+        const MindARThree = mindARThreeMod.MindARThree || window.MINDAR?.IMAGE?.MindARThree;
+        const Compiler = mindARImageMod.Compiler || window.MINDAR?.IMAGE?.Compiler;
+        if (!MindARThree || !Compiler) {
+          throw new Error('Modul MindAR gagal dimuat (periksa koneksi internet).');
+        }
+
+        // 4. Compile target image with progress
+        const compiler = new Compiler();
+        await compiler.compileImageTargets([bitmap], progress => {
+          customMessage(`AI Skor: ${aiReport.score}/100 • Menyiapkan target: ${Math.round(progress * 100)}%`);
+        });
+        const targetBuffer = await compiler.exportData();
+        targetUrl = URL.createObjectURL(new Blob([targetBuffer]));
+
+        customARContainer.innerHTML = '';
+        customARContainer.style.display = 'block';
+        document.getElementById('canvas-container').style.display = 'none';
+        document.getElementById('label-layer').style.display = 'none';
+
+        customMindAR = new MindARThree({
+          container: customARContainer,
+          imageTargetSrc: targetUrl,
+          maxTrack: 1,
+          filterMinCF: 0.001,
+          filterBeta: 1000,
+          uiLoading: 'no',
+          uiScanning: 'no',
+          uiError: 'no'
+        });
+        const { renderer: arRenderer, scene: arScene, camera: arCamera } = customMindAR;
+        arScene.add(new THREE.HemisphereLight(0xffffff, 0x667085, 2));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+        keyLight.position.set(1, 3, 2);
+        arScene.add(keyLight);
+
+        const anchor = customMindAR.addAnchor(0);
+        const trackedModel = mainModel.root.clone(true);
+        trackedModel.position.set(0, 0, 0);
+        trackedModel.rotation.set(0, 0, 0);
+        trackedModel.scale.setScalar(0.22);
+        anchor.group.add(trackedModel);
+
+        anchor.onTargetFound = () => customMessage('Gambar terdeteksi! Model 3D kostum JFC muncul di atas desain.');
+        anchor.onTargetLost = () => customMessage('Gambar tidak terlihat. Arahkan kamera kembali ke desain dengan tenang.');
+
+        await customMindAR.start();
+        arRenderer.setAnimationLoop(() => arRenderer.render(arScene, arCamera));
+        customARStarting = false;
+        customMessage(`Scan aktif (AI Skor ${aiReport.score}/100). Arahkan kamera ke gambar desain.`);
+      } catch (error) {
+        const errMsg = error && error.message ? error.message : 'Akses kamera ditolak atau diblokir oleh sandbox.';
+        console.warn('Custom image tracking tidak aktif:', errMsg);
+        customARStarting = false;
+        customARContainer.style.display = 'none';
+        document.getElementById('canvas-container').style.display = '';
+        document.getElementById('label-layer').style.display = '';
+        customARPanel.classList.remove('hidden');
+        customMessage(`Mode Kamera AR diblokir (${errMsg}). Membuka Mode Simulasi Aman agar Anda tetap dapat belajar.`);
+      } finally {
+        if (bitmap && bitmap.close) bitmap.close();
+        if (targetUrl) URL.revokeObjectURL(targetUrl);
+      }
+    }
+    document.getElementById('btn-custom-image-ar').addEventListener('click', async () => { if (isARActive) await stopAR(); customTargetInput.click(); });
+    document.getElementById('custom-target-change').addEventListener('click', () => customTargetInput.click());
+    customTargetInput.addEventListener('change', async e => { const file = e.target.files && e.target.files[0]; if (file) await startCustomImageTracking(file); e.target.value = ''; });
+    document.getElementById('custom-ar-stop').addEventListener('click', stopCustomImageAR);
+    document.getElementById('custom-ar-restart').addEventListener('click', () => { if (customTargetImage) startCustomImageTracking(customTargetImage); });
+
+    updateMarkerContent();
+    updateRightPanel();
+    animate();
+  </script>
+  <script>
+    window.addEventListener('error', (e) => {
+      if (e.message && (e.message.includes('import') || e.message.includes('module') || e.message.includes('Failed to fetch'))) {
+        document.getElementById('boot-error-msg').textContent = e.message;
+        document.getElementById('boot-error').style.display = 'flex';
+      }
+    });
+  </script>
+</body>
+</html>
